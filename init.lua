@@ -14,10 +14,14 @@
 --- panels move as one surface. Pick whichever matches how you think about a
 --- multi-monitor desk. See README.md for credits and prior art.
 ---
---- CONVENTIONS. Every function takes a single table and every documented field
---- is REQUIRED — there are no optional parameters and no defaults to remember,
---- so a call site says exactly what will happen without a trip to this file.
---- `setup` refuses to run with a key missing and names every one it wanted.
+--- CONVENTIONS. Every function takes a single table, so a call site reads as
+--- what it does rather than as a list of positions. `setup` requires only
+--- `monitors_bottom_to_top`, because nobody else knows what is on your desk;
+--- everything else falls back to DEFAULTS below, which are tuned so that a
+--- stock Omarchy or Hyprland keymap keeps working. A name it does not
+--- recognise is refused rather than ignored -- an unrecognised field in a Lua
+--- table is simply absent, so a typo would otherwise do nothing and say
+--- nothing.
 
 local peach = {}
 

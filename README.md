@@ -14,39 +14,62 @@
 [![Dependencies](https://img.shields.io/badge/dependencies-none-2ea043?style=flat-square)](#install)
 [![License](https://img.shields.io/badge/license-MIT-black?style=flat-square)](LICENSE)
 
-<br>
-
-<img src="docs/hyprpeach.svg" alt="A desktop is a set of workspaces, one pinned to every monitor. Pressing super+2 moves every panel to its own desktop 2 at once, instead of teleporting focus to whichever monitor happened to own workspace 2." width="100%">
-
 </div>
 
 <br>
 
-## The one idea
+## 1 · How it works
 
-Hyprland cannot show a single workspace on two monitors at once. Asked directly, its maintainer's answer was [*"you can't do that"*](https://github.com/hyprwm/Hyprland/discussions/10088).
+<div align="center">
+<img src="docs/hyprpeach.svg" alt="A desktop is a set of workspaces, one pinned to every monitor. Pressing super+2 moves every panel to its own desktop 2 at once, instead of teleporting focus to whichever monitor happened to own workspace 2." width="100%">
+</div>
 
-So stop trying. **A desktop is not a workspace — a desktop is a _set_ of workspaces**, one pinned to each monitor, and every desktop-level action dispatches once per monitor:
+Hyprland cannot show one workspace on two monitors at once. Asked directly, its maintainer's answer was [*"you can't do that"*](https://github.com/hyprwm/Hyprland/discussions/10088).
 
-```
-desktop N  =  { N,  N + stride,  N + 2·stride,  … }
-```
-
-Two monitors and a stride of 10 gives you desktop 3 = `{3, 13}`. Press `super+3` and **both panels turn together**, always, no matter which one you were looking at.
+So stop trying. **A desktop is not a workspace — a desktop is a _set_ of workspaces**, one pinned to each monitor, and every desktop-level action dispatches once per monitor. Ten desktops on two panels means the bottom monitor owns workspaces 1–10 and the top owns 11–20. Press `super+3` and **both panels turn together**, always, whichever one you were looking at.
 
 <br>
 
-## What you get
+## 2 · The keymap
 
-|  | Stock Hyprland | 🍑 hyprpeach |
+<div align="center">
+<img src="docs/keymap.svg" alt="One rule: SUPER moves your view, SUPER plus SHIFT moves the window. Numbers are absolute and arrows are relative; left and right mean desktops, up and down mean panels." width="100%">
+</div>
+
+|  | **`SUPER`** — moves your view | **`SUPER + SHIFT`** — moves the window |
 |---|---|---|
-| `super+N` | Teleports focus to whichever monitor owns workspace N | Every panel moves to **its own** desktop N |
-| Where a workspace lives | Whichever monitor had focus when it was born | Pinned to one monitor, by **EDID serial** |
-| An emptied workspace | **Destroyed** — and forgets its monitor | Persists. Always there, always the same screen |
-| `super+←` `→` | Focuses a window one place over | Steps the whole desk one desktop, both panels, wrapping |
-| Sending a window to another screen | No binding — `moveworkspacetomonitor` moves the *whole workspace* | One window crosses; both desktops stay intact |
-| Unplugging a monitor | Its windows are stranded where no key can reach them | `gather_rogue_windows` sweeps them back |
-| Flinging a window away | No single-key way to cross screens at all | One key per direction, and your view lands with it |
+| **`1` … `0`** | Go to that desktop | Fling the window to that desktop |
+| **`←` `→`** | Go to the desktop beside it | Fling it one desktop along |
+| **`↑` `↓`** | *(left alone — focuses windows)* | Fling it to the panel above / below |
+
+Nothing else to learn. Your view follows a window you fling; set [`focus_follows_fling`](#configure) to `false` if you would rather it didn't.
+
+<br>
+
+## 3 · Configure
+
+**Only your monitors are required.** Everything else has a default tuned so a stock Omarchy or Hyprland keymap keeps working:
+
+```lua
+require("hyprpeach").setup({
+  monitors_bottom_to_top = {
+    "desc:Samsung Electric Company Odyssey G95NC HNTX101083",  -- bottom
+    "desc:Samsung Electric Company Odyssey G95NC HNTW600065",  -- top
+  },
+})
+```
+
+| Option | Default | |
+|---|---|---|
+| `monitors_bottom_to_top` | — | **Required.** Your monitors in physical order, bottom first. The first one takes the un-offset band, so on it desktop N is simply workspace N. |
+| `desktop_count` | `10` | How many desktops, and therefore how wide each monitor's band of workspace IDs is — a band holds exactly one workspace per desktop, so they are the same number. |
+| `focus_follows_fling` | `true` | Whether your view follows a window you fling. `false` makes a fling pure tidying: the window leaves, you stay. |
+| `notify` | `true` | A Hyprland notification for actions with no other on-screen result. |
+| `unbind_conflicting_defaults` | `true` | Clear the stock workspace bindings, which move one panel and leave the other behind. |
+| `keys` | *(see [Bindings](#bindings))* | Merged key by key. An unknown name is refused rather than ignored, and `false` frees a key entirely. |
+
+> [!TIP]
+> **Use `desc:` selectors with the serial, not `DP-3`.** hyprsplit and split-monitor-workspaces assign bands by connector name or monitor ID, which is fine right up until you own two monitors of the same model: connector names change when cables move ports, and then your desktops silently swap screens with nothing reporting it. `hyprctl monitors all` prints the full description — the trailing token is the serial.
 
 <br>
 
@@ -66,50 +89,54 @@ Then in `~/.config/hypr/hyprland.lua`, **after** your defaults are loaded:
 -- default path is `~/.config/?.lua`, which would miss this entirely.
 package.path = os.getenv("HOME") .. "/.config/hypr/?/init.lua;" .. package.path
 
-require("hyprpeach").setup({ … })
+require("hyprpeach").setup({ monitors_bottom_to_top = { … } })
 ```
 
 > [!IMPORTANT]
-> It must come **after** whatever binds your number row — Omarchy's `require("default.hypr.omarchy")`, or your own bindings. `setup` unbinds the stock single-dispatch bindings before installing its own, and an unbind cannot remove a binding that does not exist yet.
+> It must come **after** whatever binds your number row — Omarchy's `require("default.hypr.omarchy")`, or your own bindings. `setup` clears the stock single-dispatch bindings before installing its own, and an unbind cannot remove a binding that does not exist yet.
 
 <br>
 
-## Quick start
+---
 
-**Only your monitors are required.** Everything else has a default tuned so a stock Omarchy or Hyprland keymap keeps working, so a first setup is one call:
+<br>
 
-```lua
-require("hyprpeach").setup({
-  monitors_bottom_to_top = {
-    "desc:Samsung Electric Company Odyssey G95NC HNTX101083",  -- bottom
-    "desc:Samsung Electric Company Odyssey G95NC HNTW600065",  -- top
-  },
-})
-```
+## What you get
 
-> [!TIP]
-> **Use `desc:` selectors with the serial, not `DP-3`.** hyprsplit and split-monitor-workspaces assign bands by connector name or monitor ID, which is fine right up until you own two monitors of the same model: connector names change when cables move ports, and then your desktops silently swap screens with nothing reporting it. `hyprctl monitors all` prints the full description — the trailing token is the serial.
+|  | Stock Hyprland | 🍑 hyprpeach |
+|---|---|---|
+| `super+N` | Teleports focus to whichever monitor owns workspace N | Every panel moves to **its own** desktop N |
+| Where a workspace lives | Whichever monitor had focus when it was born | Pinned to one monitor, by **EDID serial** |
+| An emptied workspace | **Destroyed** — and forgets its monitor | Persists. Always there, always the same screen |
+| `super+←` `→` | Focuses a window one place over | Steps the whole desk one desktop, both panels, wrapping |
+| Sending a window to another screen | No binding — `moveworkspacetomonitor` moves the *whole workspace* | One window crosses; both desktops stay intact |
+| Unplugging a monitor | Its windows are stranded where no key can reach them | `gather_rogue_windows` sweeps them back |
+| Flinging a window away | No single-key way to cross screens at all | One key per direction, and your view lands with it |
+
+<br>
+
+## Bindings
+
+**hyprpeach adds four chords** — `SUPER + SHIFT + arrows`. Everything else on the keymap is a chord your compositor already binds, taken over so it means the same thing on every panel; a workspace binding hyprpeach *ignores* is a binding that splits your desk.
+
+### What this displaces
+
+Stock Omarchy bindings, given up on purpose: on a two-panel desk the desktop strip is travelled far more often than a window is nudged one place left.
+
+| Chord | Was | Now |
+|---|---|---|
+| `SUPER + ←` `→` | Focus left / right window | Previous / next desktop |
+| `SUPER + SHIFT + ←` `→` | Swap window left / right | Fling window one desktop along |
+| `SUPER + SHIFT + ↑` `↓` | Swap window up / down | Fling window to the panel above / below |
+
+**`SUPER + ↑` `↓` is left alone**, so directional window focus survives on the axis where the panels are stacked.
 
 <details>
-<summary><b>Every option, with its default</b></summary>
+<summary><b>Every chord, and its default</b></summary>
 
 <br>
 
 ```lua
-require("hyprpeach").setup({
-  -- REQUIRED. Physical order, bottom monitor first: the first entry takes the
-  -- un-offset band, so on that monitor desktop N is simply workspace N.
-  monitors_bottom_to_top = { … },
-
-  desktop_count         = 10,
-  workspace_band_stride = 10,
-
-  -- Whether your view follows a window you fling. See above.
-  focus_follows_fling = true,
-
-  notify                      = true,
-  unbind_conflicting_defaults = true,
-
   -- Merged key by key, so overriding one chord keeps the rest. An unknown
   -- name is refused rather than ignored, and `false` frees a key entirely.
   keys = {
@@ -135,51 +162,11 @@ require("hyprpeach").setup({
     swap_panels                     = false,
     gather_rogue_windows            = false,
   },
-})
 ```
 
 </details>
 
 <br>
-
-## Flinging a window
-
-`focus_follows_fling` is **`true`** by default, and is named after `focus follows mouse` for the same reason: the pointer of attention should end up where the thing you just acted on is. Flinging a window to another desktop or another panel is a decision about where you are going to work next, so your view goes with it — and the desktop number flashes up as it lands.
-
-Set it `false` and a fling becomes purely an act of tidying: the window leaves, you carry on where you are.
-
-```lua
-require("hyprpeach").setup({
-  monitors_bottom_to_top = { … },
-  focus_follows_fling    = false,  -- the window goes; you stay
-})
-```
-
-<br>
-
-## Bindings
-
-|  | **`SUPER`** — moves your view | **`SUPER + SHIFT`** — moves the window |
-|---|---|---|
-| **`1` … `0`** | Go to that desktop | Fling the window to that desktop |
-| **`←` `→`** | Go to the desktop beside it | Fling it one desktop along |
-| **`↑` `↓`** | *(left alone — focuses windows)* | Fling it to the panel above / below |
-
-That is the whole keymap. `SUPER` moves **you**, `SUPER + SHIFT` moves the **window**; numbers are absolute, arrows are relative. Left and right mean **desktops** because desktops are a strip, up and down mean **panels** because panels are stacked.
-
-Your view follows a window you fling — see [`focus_follows_fling`](#flinging-a-window).
-
-### What this displaces
-
-Stock Omarchy bindings, given up on purpose: on a two-panel desk the desktop strip is travelled far more often than a window is nudged one place left.
-
-| Chord | Was | Now |
-|---|---|---|
-| `SUPER + ←` `→` | Focus left / right window | Previous / next desktop |
-| `SUPER + SHIFT + ←` `→` | Swap window left / right | Fling window one desktop along |
-| `SUPER + SHIFT + ↑` `↓` | Swap window up / down | Fling window to the panel above / below |
-
-**`SUPER + ↑` `↓` is left alone**, so directional window focus survives on the axis where the panels are stacked.
 
 ### Off by default
 
