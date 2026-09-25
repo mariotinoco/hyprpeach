@@ -110,9 +110,10 @@ require("hyprpeach").setup({
   notify                      = true,
   unbind_conflicting_defaults = true,
 
-  -- Merged key by key, so overriding one chord keeps the other twelve.
-  -- An unknown name here is refused rather than silently ignored.
+  -- Merged key by key, so overriding one chord keeps the rest. An unknown
+  -- name is refused rather than ignored, and `false` frees a key entirely.
   keys = {
+    -- Replacements: the same chords stock already uses.
     focus_desktop_modifier          = "SUPER",
     send_window_modifier            = "SUPER + SHIFT",
     send_window_and_follow_modifier = "SUPER + SHIFT + ALT",
@@ -121,10 +122,16 @@ require("hyprpeach").setup({
     former_desktop                  = "SUPER + CTRL + TAB",
     next_desktop_scroll             = "SUPER + mouse_down",
     previous_desktop_scroll         = "SUPER + mouse_up",
+
+    -- New: the whole of hyprpeach's added surface.
+    previous_desktop_arrow          = "SUPER + CTRL + LEFT",
+    next_desktop_arrow              = "SUPER + CTRL + RIGHT",
     send_window_to_panel_above      = "SUPER + CTRL + UP",
     send_window_to_panel_below      = "SUPER + CTRL + DOWN",
-    swap_panels                     = "SUPER + CTRL + S",
-    gather_rogue_windows            = "SUPER + CTRL + G",
+
+    -- Off by default: worth having, not worth a key.
+    swap_panels                     = false,
+    gather_rogue_windows            = false,
   },
 })
 ```
@@ -150,19 +157,39 @@ Set `follow_sent_window = true` and the two swap over. Both keys exist either wa
 
 ## Bindings
 
+**hyprpeach adds four chords.** Everything else on this list is a chord your compositor already binds, taken over and made to mean the same thing on every panel — because a workspace binding hyprpeach *ignores* is a binding that splits your desk.
+
+### New — one family
+
+| Key | Does |
+|---|---|
+| `SUPER + CTRL + ←` / `→` | Previous / next desktop |
+| `SUPER + CTRL + ↑` / `↓` | Throw the window at the panel above / below, keeping its desktop |
+
+`SUPER + arrows` is deliberately untouched — that is directional window focus, and a tiling WM cannot spare it. The family displaces grouped-window focus instead, which is far less used than a desk you turn all day.
+
+### Replacements — same keys, every panel
+
 | Key | Does |
 |---|---|
 | `SUPER + 1…0` | Focus desktop N — **every panel** |
 | `SUPER + SHIFT + 1…0` | Send window to desktop N, keeping its panel — **without following** |
 | `SUPER + SHIFT + ALT + 1…0` | Send window to desktop N **and follow it** |
-| `SUPER + CTRL + ↑ / ↓` | Throw the window at the panel above/below, keeping its desktop |
 | `SUPER + TAB` / `SUPER + SHIFT + TAB` | Next / previous desktop, wrapping |
 | `SUPER + CTRL + TAB` | The desktop you were on before this one |
 | `SUPER + scroll` | Next / previous desktop |
-| `SUPER + CTRL + S` | Swap what the two panels are showing |
-| `SUPER + CTRL + G` | Gather windows stranded by an unplugged monitor |
 
-Every chord comes from your `keys` table — the ones above are only what the [quick start](#quick-start) happens to pick. The library never guesses a keybinding for you, because it cannot know what else you have bound.
+### Not bound
+
+`peach.swap_panels()` and `peach.gather_rogue_windows()` are real and useful, and neither is worth a permanent chord. Give them one in `keys` if you disagree.
+
+### Freeing a key
+
+Set any chord to `false`. hyprpeach binds nothing there **and still removes the stock binding**, so the key is genuinely free rather than quietly left doing the single-dispatch thing that splits your panels:
+
+```lua
+keys = { next_desktop = false, previous_desktop = false }  -- SUPER+TAB is yours
+```
 
 <br>
 

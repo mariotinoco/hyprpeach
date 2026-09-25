@@ -57,6 +57,7 @@ local function fresh_peach(parameters)
     monitors_bottom_to_top = { BOTTOM, TOP },
     follow_sent_window = parameters.follow_sent_window,
     notify = false,
+    keys = parameters.keys,
   })
   return peach, recorder
 end
@@ -118,6 +119,43 @@ do
   check({ label = "no unbind names a bare digit", got = unbound:find("SUPER %+ %d") == nil, want = true })
   check({ label = "the monitor-hopping TAB is unbound", got = unbound:find("SUPER + TAB", 1, true) ~= nil, want = true })
   check({ label = "desktop 1 is bound", got = recorder.bound["SUPER + code:10"], want = "Focus desktop 1" })
+end
+
+-- --------------------------------------------------------------------------
+print("\nthe new surface is one family of arrows, and SUPER+arrows is left alone")
+do
+  local _, recorder = fresh_peach({})
+  check({ label = "ctrl+left steps back a desktop", got = recorder.bound["SUPER + CTRL + LEFT"], want = "Previous desktop" })
+  check({ label = "ctrl+right steps forward", got = recorder.bound["SUPER + CTRL + RIGHT"], want = "Next desktop" })
+  check({ label = "ctrl+up throws a window up a panel", got = recorder.bound["SUPER + CTRL + UP"], want = "Send window to the panel above" })
+  -- Directional window focus is a tiling WM's bread and butter; taking half of
+  -- it for desktop navigation would leave an incoherent keymap.
+  check({ label = "plain SUPER+LEFT is never touched", got = recorder.bound["SUPER + LEFT"], want = nil })
+  check({ label = "plain SUPER+RIGHT is never touched", got = recorder.bound["SUPER + RIGHT"], want = nil })
+  local unbound = table.concat(recorder.unbound, " ")
+  check({ label = "and never unbound either", got = unbound:find("SUPER + LEFT", 1, true) == nil, want = true })
+end
+
+-- --------------------------------------------------------------------------
+print("\na chord set to false is skipped, but the stock one still goes")
+do
+  local _, recorder = fresh_peach({})
+  -- Off by default: worth having, not worth a key.
+  check({ label = "swap_panels is not bound by default", got = recorder.bound["SUPER + CTRL + S"], want = nil })
+  check({ label = "gather is not bound by default", got = recorder.bound["SUPER + CTRL + G"], want = nil })
+
+  -- Declining a shortcut must not mean inheriting the stock binding's bug: the
+  -- conflicting default is removed whether or not hyprpeach takes the chord.
+  local peach = package.loaded.hyprpeach
+  local _ = peach
+  local trimmed, trimmed_recorder = fresh_peach({ keys = { next_desktop = false } })
+  local __ = trimmed
+  check({ label = "a false chord binds nothing", got = trimmed_recorder.bound["SUPER + TAB"], want = nil })
+  check({
+    label = "  ...and the stock SUPER+TAB is still unbound",
+    got = table.concat(trimmed_recorder.unbound, " "):find("SUPER + TAB", 1, true) ~= nil,
+    want = true,
+  })
 end
 
 -- --------------------------------------------------------------------------
@@ -251,6 +289,32 @@ do
   monitors[TOP] = { active_workspace = { id = 17 } }
   local split_peach = fresh_peach({ monitors = monitors })
   check({ label = "a split is called out loudly", got = split_peach.describe():find("PANELS DISAGREE", 1, true) ~= nil, want = true })
+end
+
+-- --------------------------------------------------------------------------
+print("\nthe README documents exactly the chords the code defines")
+do
+  local function names_in(path, from, to)
+    local file = assert(io.open(path, "r"))
+    local contents = file:read("*a")
+    file:close()
+    local section = contents:match(from .. "(.-)" .. to) or ""
+    local found = {}
+    for name in section:gmatch("([%a_]+)%s+=%s+[\"f]") do found[name] = true end
+    return found
+  end
+
+  -- A README that drifts from the defaults is worse than no README: every
+  -- name in it is something a reader will paste into their own config.
+  local code = names_in("init.lua", "  keys = {", "  },")
+  local docs = names_in("README.md", "  keys = {", "  },")
+  local missing, extra = {}, {}
+  for name in pairs(code) do if not docs[name] then missing[#missing + 1] = name end end
+  for name in pairs(docs) do if not code[name] then extra[#extra + 1] = name end end
+  table.sort(missing)
+  table.sort(extra)
+  check({ label = "no chord is undocumented", got = table.concat(missing, ","), want = "" })
+  check({ label = "no documented chord is invented", got = table.concat(extra, ","), want = "" })
 end
 
 print(string.format("\n%s  %d checks, %d failed", failures == 0 and "PASS" or "FAIL", checks, failures))
