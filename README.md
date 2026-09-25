@@ -1,0 +1,235 @@
+<div align="center">
+
+# 🍑 hyprpeach
+
+**An opinionated way for monitors and workspaces to interact.**
+
+*Your monitors are one desk, not two computers. Press a key, the whole desk turns.*
+
+<br>
+
+[![Hyprland](https://img.shields.io/badge/Hyprland-%E2%89%A5%200.55-46D9FF?style=flat-square&logo=hyprland&logoColor=white)](https://hypr.land)
+[![Lua](https://img.shields.io/badge/pure-Lua-2C2D72?style=flat-square&logo=lua&logoColor=white)](https://www.lua.org/)
+[![No plugin](https://img.shields.io/badge/hyprpm-not%20required-FF8A5B?style=flat-square)](#why-not-a-plugin)
+[![Dependencies](https://img.shields.io/badge/dependencies-none-2ea043?style=flat-square)](#install)
+[![License](https://img.shields.io/badge/license-MIT-black?style=flat-square)](LICENSE)
+
+<br>
+
+<img src="docs/hyprpeach.svg" alt="A desktop is a set of workspaces, one pinned to every monitor. Pressing super+2 moves every panel to its own desktop 2 at once, instead of teleporting focus to whichever monitor happened to own workspace 2." width="100%">
+
+</div>
+
+<br>
+
+## The one idea
+
+Hyprland cannot show a single workspace on two monitors at once. Asked directly, its maintainer's answer was [*"you can't do that"*](https://github.com/hyprwm/Hyprland/discussions/10088).
+
+So stop trying. **A desktop is not a workspace — a desktop is a _set_ of workspaces**, one pinned to each monitor, and every desktop-level action dispatches once per monitor:
+
+```
+desktop N  =  { N,  N + stride,  N + 2·stride,  … }
+```
+
+Two monitors and a stride of 10 gives you desktop 3 = `{3, 13}`. Press `super+3` and **both panels turn together**, always, no matter which one you were looking at.
+
+<br>
+
+## What you get
+
+|  | Stock Hyprland | 🍑 hyprpeach |
+|---|---|---|
+| `super+N` | Teleports focus to whichever monitor owns workspace N | Every panel moves to **its own** desktop N |
+| Where a workspace lives | Whichever monitor had focus when it was born | Pinned to one monitor, by **EDID serial** |
+| An emptied workspace | **Destroyed** — and forgets its monitor | Persists. Always there, always the same screen |
+| `super+TAB` | Walks to the next workspace *that exists* — usually on the other screen | Steps the desktop, both panels, wraps at the ends |
+| Sending a window to another screen | No binding — `moveworkspacetomonitor` moves the *whole workspace* | One window crosses; both desktops stay intact |
+| Unplugging a monitor | Its windows are stranded where no key can reach them | `gather_rogue_windows` sweeps them back |
+| Sending a window away | Always drags your eyes along with it | **Yeetmode** — the window leaves, you stay 🍑 |
+
+<br>
+
+## Install
+
+No `hyprpm`, no compiler, no daemon, no dependencies. It is Lua that Hyprland already knows how to run.
+
+```bash
+git clone https://github.com/mariotinoco/hyprpeach ~/.config/hypr/hyprpeach
+```
+
+Then in `~/.config/hypr/hyprland.lua`, **after** your defaults are loaded:
+
+```lua
+require("hyprpeach").setup({ … })
+```
+
+> [!IMPORTANT]
+> It must come **after** whatever binds your number row — Omarchy's `require("default.hypr.omarchy")`, or your own bindings. `setup` unbinds the stock single-dispatch bindings before installing its own, and an unbind cannot remove a binding that does not exist yet.
+
+<br>
+
+## Quick start
+
+Every field is required. There are no optional parameters and no defaults to remember, so this call is the *complete* description of what will happen — and `setup` refuses to run with a key missing, naming every one it wanted.
+
+```lua
+require("hyprpeach").setup({
+  desktop_count         = 10,
+  workspace_band_stride = 10,
+
+  -- PHYSICAL order, bottom monitor first. The first entry takes the un-offset
+  -- band, so on that monitor desktop N is simply workspace N.
+  monitors_bottom_to_top = {
+    "desc:Samsung Electric Company Odyssey G95NC HNTX101083",
+    "desc:Samsung Electric Company Odyssey G95NC HNTW600065",
+  },
+
+  yeetmode                    = false,
+  notify                      = true,
+  unbind_conflicting_defaults = true,
+
+  keys = {
+    focus_desktop_modifier        = "SUPER",
+    send_window_modifier          = "SUPER + SHIFT",
+    send_window_silently_modifier = "SUPER + SHIFT + ALT",
+    next_desktop                  = "SUPER + TAB",
+    previous_desktop              = "SUPER + SHIFT + TAB",
+    former_desktop                = "SUPER + CTRL + TAB",
+    next_desktop_scroll           = "SUPER + mouse_down",
+    previous_desktop_scroll       = "SUPER + mouse_up",
+    send_window_to_panel_above    = "SUPER + CTRL + UP",
+    send_window_to_panel_below    = "SUPER + CTRL + DOWN",
+    toggle_yeetmode               = "SUPER + CTRL + Y",
+    swap_panels                   = "SUPER + CTRL + S",
+    gather_rogue_windows          = "SUPER + CTRL + G",
+  },
+})
+```
+
+> [!TIP]
+> **Use `desc:` selectors with the serial, not `DP-3`.** hyprsplit and split-monitor-workspaces assign bands by connector name or monitor ID, which is fine right up until you own two monitors of the same model: connector names change when cables move ports, and then your desktops silently swap screens with nothing reporting it. `hyprctl monitors all` prints the full description — the trailing token is the serial.
+
+<br>
+
+## Yeetmode 🍑
+
+Sending a window somewhere is two different intentions wearing one keystroke.
+
+Sometimes you are **moving to the work** — the window goes to desktop 7 and so do you, because that is where you will be. Sometimes you are **clearing your desk** — get this out of my face, I am staying right here. Following the window is exactly wrong for the second one, and that is the one you do twenty times an hour.
+
+So it is a mode, not a second binding nobody would remember:
+
+```
+super+ctrl+y
+```
+
+| | `super+shift+N` does |
+|---|---|
+| **off** | Window moves to desktop N, both panels follow, window stays focused |
+| **on** 🍑 | Window moves to desktop N. You do not move. Nothing else changes |
+
+Yeetmode is read **at press time**, so the toggle is live — no reload. It governs `super+ctrl+up` / `super+ctrl+down` too. And `super+shift+alt+N` is always silent regardless, for when you want to yeet exactly once without flipping the mode.
+
+<br>
+
+## Bindings
+
+| Key | Does |
+|---|---|
+| `SUPER + 1…0` | Focus desktop N — **every panel** |
+| `SUPER + SHIFT + 1…0` | Send window to desktop N, keeping its panel *(follows unless yeetmode)* |
+| `SUPER + SHIFT + ALT + 1…0` | Send window to desktop N, never following |
+| `SUPER + CTRL + ↑ / ↓` | Throw the window at the panel above/below, keeping its desktop |
+| `SUPER + TAB` / `SUPER + SHIFT + TAB` | Next / previous desktop, wrapping |
+| `SUPER + CTRL + TAB` | The desktop you were on before this one |
+| `SUPER + scroll` | Next / previous desktop |
+| `SUPER + CTRL + Y` | Toggle yeetmode |
+| `SUPER + CTRL + S` | Swap what the two panels are showing |
+| `SUPER + CTRL + G` | Gather windows stranded by an unplugged monitor |
+
+Every chord comes from your `keys` table — the ones above are only what the [quick start](#quick-start) happens to pick. The library never guesses a keybinding for you, because it cannot know what else you have bound.
+
+<br>
+
+## API
+
+Everything is callable from your own config, and from `hyprctl eval` — which matters, because a paired switch is *two* dispatches and `hyprctl dispatch` is a wrapper for exactly one.
+
+```lua
+local peach = require("hyprpeach")
+```
+
+| Function | |
+|---|---|
+| `peach.focus_desktop({ desktop })` | Bring every panel to that desktop |
+| `peach.current_desktop()` | The desktop in front of you, or `nil` on a special workspace |
+| `peach.step_desktop({ step })` | Step by ±N, wrapping at both ends |
+| `peach.focus_former_desktop()` | Back to the previous desktop |
+| `peach.focus_window_with_its_desktop({ window })` | **For status bars.** Focus a window *and* bring every panel to the desktop it lives on |
+| `peach.send_active_window_to_desktop({ desktop, follow })` | Move a window between desktops, keeping its panel |
+| `peach.send_active_window_to_panel({ step, follow })` | Move a window between panels, keeping its desktop |
+| `peach.swap_panels()` | Swap what the two panels show |
+| `peach.gather_rogue_windows()` | Rescue windows stranded outside every band |
+| `peach.toggle_yeetmode()` / `peach.is_yeetmode()` | 🍑 |
+| `peach.describe()` | One line of live state, and whether the panels agree |
+
+### Wiring up a status bar
+
+A bar's window list almost certainly dispatches `focus({ window })`, which follows the window onto *its* monitor and says nothing about the others — splitting your panels apart. Point it here instead:
+
+```bash
+hyprctl eval 'require("hyprpeach").focus_window_with_its_desktop({ window = "address:0x5f3a21" })'
+```
+
+### Catching a split
+
+The panels disagreeing is the one state this model cannot show you: each bar draws its own panel's workspace, so nothing on screen says they have drifted apart. `describe()` is how you find out.
+
+```console
+$ hyprctl eval 'return require("hyprpeach").describe()'
+panel 1 → desktop 5, panel 2 → desktop 5  [paired]
+```
+
+<br>
+
+## Why not a plugin
+
+Because it does not need to be. Hyprland 0.55 made Lua a first-class config language, and everything here — workspace rules, keybindings, dispatchers, notifications, live window and monitor queries — is reachable from it.
+
+A `hyprpm` plugin is native code linked against Hyprland's internals, which means it breaks on **every** Hyprland release until someone rebuilds it. This is a file you `git clone` once. hyprsplit and split-monitor-workspaces both reached the same conclusion and moved to Lua; this library started there.
+
+<br>
+
+## Prior art, and what was taken from where
+
+This library owes a great deal to work done in the open, and the debts are specific.
+
+### [hyprsplit](https://github.com/shezdy/hyprsplit) — *shezdy*
+
+The direct ancestor, and the better starting point if you want the other model.
+
+- **`persistent_workspaces`** — the single most important line in this library. Without persistence Hyprland destroys an emptied workspace and the monitor it was pinned to is forgotten with it, so the mapping is not merely arbitrary, it is *amnesiac*. hyprsplit named this and made it an option; `hyprpeach` makes it unconditional, because there is no version of this model that works without it.
+- **`grab_rogue_windows`** — named a failure mode that is easy to not think about until it costs you: unplug a monitor and its windows sit on workspaces no keybinding can reach. Reimplemented here as `gather_rogue_windows`.
+- **`monitor_priority`** — the idea of reserving a deterministic band of workspace IDs per monitor. `hyprpeach` keys those bands to EDID serials rather than names, which is a *difference*, not an improvement in judgement: hyprsplit's choice is the right one when your monitors are distinguishable.
+- **`swap_monitors`** — hyprsplit shipped this as a dispatcher first. It is native to Hyprland now, and `peach.swap_panels()` is a thin wrapper that knows which two monitors you meant.
+
+### [split-monitor-workspaces](https://github.com/zjeffer/split-monitor-workspaces) — *zjeffer, originally Duckonaut*
+
+The original awesome/dwm-like workspaces for Hyprland, and the project that established per-monitor workspace bands as a thing Hyprland users want. It also pioneered detecting a tiling plugin at runtime and deferring to its dispatchers — a good idea `hyprpeach` does not yet implement.
+
+### [pyprland](https://github.com/hyprland-community/pyprland)
+
+Its `shift_monitors` plugin rotates workspaces across every screen in one command — the first place I saw the insight that a multi-monitor action should be *one* user-level gesture that fans out, rather than N gestures the user has to sequence.
+
+### [Hyprland](https://github.com/hyprwm/Hyprland) — *vaxerski and contributors*
+
+For the Lua config API this is built on, and for a straight answer about what the compositor will not do, which is worth more than a workaround.
+
+> **The difference in one sentence:** hyprsplit and split-monitor-workspaces give each monitor its **own independent** set of workspaces, where `super+N` moves only the screen you are looking at. `hyprpeach` binds the monitors **together** into one desk that turns as a unit. Both are correct; they are answers to different questions about what a second monitor is *for*. If you want independent screens, use hyprsplit — it is mature, well-tested and does that job properly.
+
+<br>
+
+## License
+
+[MIT](LICENSE).
