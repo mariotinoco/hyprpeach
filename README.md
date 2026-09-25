@@ -101,7 +101,7 @@ require("hyprpeach").setup({
   -- un-offset band, so on that monitor desktop N is simply workspace N.
   monitors_bottom_to_top = { … },
 
-  desktop_count         = 8,
+  desktop_count         = 10,
   workspace_band_stride = 10,
 
   -- Whether your view follows a window you fling. See above.
@@ -161,7 +161,7 @@ require("hyprpeach").setup({
 
 |  | **`SUPER`** — moves your view | **`SUPER + SHIFT`** — moves the window |
 |---|---|---|
-| **`1` … `8`** | Go to that desktop | Fling the window to that desktop |
+| **`1` … `0`** | Go to that desktop | Fling the window to that desktop |
 | **`←` `→`** | Go to the desktop beside it | Fling it one desktop along |
 | **`↑` `↓`** | *(left alone — focuses windows)* | Fling it to the panel above / below |
 
@@ -183,7 +183,7 @@ Stock Omarchy bindings, given up on purpose: on a two-panel desk the desktop str
 
 ### Off by default
 
-`SUPER + TAB`, `SUPER + SHIFT + TAB`, `SUPER + CTRL + TAB`, `SUPER + scroll` and `SUPER + SHIFT + ALT + 1…8` are bound to nothing — the table above already covers the day. Give any of them a chord in `keys` to bring it back.
+`SUPER + TAB`, `SUPER + SHIFT + TAB`, `SUPER + CTRL + TAB`, `SUPER + scroll` and `SUPER + SHIFT + ALT + 1…0` are bound to nothing — the table above already covers the day. Give any of them a chord in `keys` to bring it back.
 
 > [!IMPORTANT]
 > Their **stock** bindings are still cleared, and so is the whole ten-key number row even when you have fewer desktops. A chord hyprpeach declines to bind is not a chord that falls silent — it is the stock one, still live, still moving a single panel.

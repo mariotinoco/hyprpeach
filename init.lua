@@ -29,7 +29,7 @@ local peach = {}
 --- Omarchy's defaults. Only `monitors_bottom_to_top` has no sensible default,
 --- because nobody else knows what is on your desk.
 local DEFAULTS = {
-  desktop_count = 8,
+  desktop_count = 10,
   workspace_band_stride = 10,
 
   --- WHETHER YOUR VIEW FOLLOWS A WINDOW YOU FLING.

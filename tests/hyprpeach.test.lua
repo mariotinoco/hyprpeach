@@ -95,14 +95,14 @@ end
 print("\nworkspace rules pin every desktop to every panel")
 do
   local _, recorder = fresh_peach({})
-  check({ label = "2 panels x 8 desktops = 16 rules", got = #recorder.rules, want = 16 })
+  check({ label = "2 panels x 10 desktops = 20 rules", got = #recorder.rules, want = 20 })
   check({ label = "bottom desktop 1 is workspace 1", got = recorder.rules[1].workspace, want = "1" })
   check({ label = "  ...on the bottom monitor", got = recorder.rules[1].monitor, want = BOTTOM })
   check({ label = "  ...and is the default", got = recorder.rules[1].default, want = true })
   check({ label = "bottom desktop 2 is NOT default", got = recorder.rules[2].default, want = false })
-  check({ label = "top desktop 1 is workspace 11", got = recorder.rules[9].workspace, want = "11" })
-  check({ label = "  ...on the top monitor", got = recorder.rules[9].monitor, want = TOP })
-  check({ label = "top desktop 8 is workspace 18", got = recorder.rules[16].workspace, want = "18" })
+  check({ label = "top desktop 1 is workspace 11", got = recorder.rules[11].workspace, want = "11" })
+  check({ label = "  ...on the top monitor", got = recorder.rules[11].monitor, want = TOP })
+  check({ label = "top desktop 10 is workspace 20", got = recorder.rules[20].workspace, want = "20" })
   -- Without this an emptied workspace is destroyed and forgets its monitor.
   check({ label = "every rule is persistent", got = recorder.rules[7].persistent, want = true })
 end
@@ -134,7 +134,7 @@ do
   check({ label = "SUPER+right too", got = recorder.bound["SUPER + RIGHT"], want = "Next desktop" })
 
   check({ label = "SUPER+SHIFT+1 flings a window there", got = recorder.bound["SUPER + SHIFT + code:10"], want = "Send window to desktop 1" })
-  check({ label = "and there is no ninth desktop to bind", got = recorder.bound["SUPER + code:18"], want = nil })
+  check({ label = "and the tenth desktop is on code:19", got = recorder.bound["SUPER + code:19"], want = "Focus desktop 10" })
   check({ label = "SUPER+SHIFT+left flings it one along", got = recorder.bound["SUPER + SHIFT + LEFT"], want = "Send window to the previous desktop" })
   check({ label = "SUPER+SHIFT+right too", got = recorder.bound["SUPER + SHIFT + RIGHT"], want = "Send window to the next desktop" })
 
@@ -162,9 +162,9 @@ do
   check({ label = "top desktop 5 -> top desktop 6 (16)", got = recorder.dispatched[1].options.workspace, want = "16" })
 
   -- And it wraps, from the window's own desktop.
-  local wrap, wrap_recorder = fresh_peach({ active_window = { workspace = { id = 8 } } })
+  local wrap, wrap_recorder = fresh_peach({ active_window = { workspace = { id = 10 } } })
   wrap.send_active_window_to_relative_desktop({ step = 1, follow = false })
-  check({ label = "bottom desktop 8 wraps to desktop 1", got = wrap_recorder.dispatched[1].options.workspace, want = "1" })
+  check({ label = "bottom desktop 10 wraps to desktop 1", got = wrap_recorder.dispatched[1].options.workspace, want = "1" })
 end
 
 -- --------------------------------------------------------------------------
@@ -288,11 +288,11 @@ do
   local peach, recorder = fresh_peach({ active_workspace = { id = 1 } })
   peach.step_desktop({ step = -1 })
   -- Lua's % is non-negative for a positive divisor, so this needs no special case.
-  check({ label = "stepping back off desktop 1 wraps to 8", got = recorder.dispatched[2].options.workspace, want = "8" })
+  check({ label = "stepping back off desktop 1 wraps to 10", got = recorder.dispatched[2].options.workspace, want = "10" })
 
-  local wrap_peach, wrap_recorder = fresh_peach({ active_workspace = { id = 8 } })
+  local wrap_peach, wrap_recorder = fresh_peach({ active_workspace = { id = 10 } })
   wrap_peach.step_desktop({ step = 1 })
-  check({ label = "stepping past desktop 8 wraps to 1", got = wrap_recorder.dispatched[2].options.workspace, want = "1" })
+  check({ label = "stepping past desktop 10 wraps to 1", got = wrap_recorder.dispatched[2].options.workspace, want = "1" })
 
   -- A scratchpad has no desktop to bring the other panels to.
   local special_peach, special_recorder = fresh_peach({ active_workspace = { id = -99 } })
