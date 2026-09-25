@@ -46,7 +46,7 @@ Two monitors and a stride of 10 gives you desktop 3 = `{3, 13}`. Press `super+3`
 | `super+TAB` | Walks to the next workspace *that exists* — usually on the other screen | Steps the desktop, both panels, wraps at the ends |
 | Sending a window to another screen | No binding — `moveworkspacetomonitor` moves the *whole workspace* | One window crosses; both desktops stay intact |
 | Unplugging a monitor | Its windows are stranded where no key can reach them | `gather_rogue_windows` sweeps them back |
-| Sending a window away | Always drags your eyes along with it | **Yeetmode** — the window leaves, you stay 🍑 |
+| Sending a window away | Always drags your eyes along with it | The window leaves, **you stay** — with a modifier for when you do want to follow |
 
 <br>
 
@@ -55,7 +55,7 @@ Two monitors and a stride of 10 gives you desktop 3 = `{3, 13}`. Press `super+3`
 No `hyprpm`, no compiler, no daemon, no dependencies. It is Lua that Hyprland already knows how to run.
 
 ```bash
-git clone https://github.com/mariotinoco/hyprpeach ~/.config/hypr/hyprpeach
+git clone https://github.com/hyprpeach/hyprpeach ~/.config/hypr/hyprpeach
 ```
 
 Then in `~/.config/hypr/hyprland.lua`, **after** your defaults are loaded:
@@ -76,38 +76,13 @@ require("hyprpeach").setup({ … })
 
 ## Quick start
 
-Every field is required. There are no optional parameters and no defaults to remember, so this call is the *complete* description of what will happen — and `setup` refuses to run with a key missing, naming every one it wanted.
+**Only your monitors are required.** Everything else has a default tuned so a stock Omarchy or Hyprland keymap keeps working, so a first setup is one call:
 
 ```lua
 require("hyprpeach").setup({
-  desktop_count         = 10,
-  workspace_band_stride = 10,
-
-  -- PHYSICAL order, bottom monitor first. The first entry takes the un-offset
-  -- band, so on that monitor desktop N is simply workspace N.
   monitors_bottom_to_top = {
-    "desc:Samsung Electric Company Odyssey G95NC HNTX101083",
-    "desc:Samsung Electric Company Odyssey G95NC HNTW600065",
-  },
-
-  yeetmode                    = false,
-  notify                      = true,
-  unbind_conflicting_defaults = true,
-
-  keys = {
-    focus_desktop_modifier        = "SUPER",
-    send_window_modifier          = "SUPER + SHIFT",
-    send_window_silently_modifier = "SUPER + SHIFT + ALT",
-    next_desktop                  = "SUPER + TAB",
-    previous_desktop              = "SUPER + SHIFT + TAB",
-    former_desktop                = "SUPER + CTRL + TAB",
-    next_desktop_scroll           = "SUPER + mouse_down",
-    previous_desktop_scroll       = "SUPER + mouse_up",
-    send_window_to_panel_above    = "SUPER + CTRL + UP",
-    send_window_to_panel_below    = "SUPER + CTRL + DOWN",
-    toggle_yeetmode               = "SUPER + CTRL + Y",
-    swap_panels                   = "SUPER + CTRL + S",
-    gather_rogue_windows          = "SUPER + CTRL + G",
+    "desc:Samsung Electric Company Odyssey G95NC HNTX101083",  -- bottom
+    "desc:Samsung Electric Company Odyssey G95NC HNTW600065",  -- top
   },
 })
 ```
@@ -115,41 +90,75 @@ require("hyprpeach").setup({
 > [!TIP]
 > **Use `desc:` selectors with the serial, not `DP-3`.** hyprsplit and split-monitor-workspaces assign bands by connector name or monitor ID, which is fine right up until you own two monitors of the same model: connector names change when cables move ports, and then your desktops silently swap screens with nothing reporting it. `hyprctl monitors all` prints the full description — the trailing token is the serial.
 
+<details>
+<summary><b>Every option, with its default</b></summary>
+
 <br>
 
-## Yeetmode 🍑
+```lua
+require("hyprpeach").setup({
+  -- REQUIRED. Physical order, bottom monitor first: the first entry takes the
+  -- un-offset band, so on that monitor desktop N is simply workspace N.
+  monitors_bottom_to_top = { … },
 
-Sending a window somewhere is two different intentions wearing one keystroke.
+  desktop_count         = 10,
+  workspace_band_stride = 10,
 
-Sometimes you are **moving to the work** — the window goes to desktop 7 and so do you, because that is where you will be. Sometimes you are **clearing your desk** — get this out of my face, I am staying right here. Following the window is exactly wrong for the second one, and that is the one you do twenty times an hour.
+  -- Whether sending a window takes you with it. See below.
+  follow_sent_window = false,
 
-So it is a mode, not a second binding nobody would remember:
+  notify                      = true,
+  unbind_conflicting_defaults = true,
 
+  -- Merged key by key, so overriding one chord keeps the other twelve.
+  -- An unknown name here is refused rather than silently ignored.
+  keys = {
+    focus_desktop_modifier          = "SUPER",
+    send_window_modifier            = "SUPER + SHIFT",
+    send_window_and_follow_modifier = "SUPER + SHIFT + ALT",
+    next_desktop                    = "SUPER + TAB",
+    previous_desktop                = "SUPER + SHIFT + TAB",
+    former_desktop                  = "SUPER + CTRL + TAB",
+    next_desktop_scroll             = "SUPER + mouse_down",
+    previous_desktop_scroll         = "SUPER + mouse_up",
+    send_window_to_panel_above      = "SUPER + CTRL + UP",
+    send_window_to_panel_below      = "SUPER + CTRL + DOWN",
+    swap_panels                     = "SUPER + CTRL + S",
+    gather_rogue_windows            = "SUPER + CTRL + G",
+  },
+})
 ```
-super+ctrl+y
-```
 
-| | `super+shift+N` does |
+</details>
+
+<br>
+
+## Sending a window
+
+`follow_sent_window` is **`false`** by default, which is the opposite of most compositors, on purpose.
+
+Sending a window somewhere is usually *clearing your desk*, not *moving to the work*. You are looking at the thing you want to keep looking at, and the window you are throwing is the one you have finished with — so dragging your view along with it interrupts the task you stayed for.
+
+The other intention is real, so it keeps its own modifier rather than a mode whose state you have to remember:
+
+| Key | Does |
 |---|---|
-| **off** | Window moves to desktop N, both panels follow, window stays focused |
-| **on** 🍑 | Window moves to desktop N. You do not move. Nothing else changes |
+| `SUPER + SHIFT + N` | Window goes to desktop N. **You stay.** |
+| `SUPER + SHIFT + ALT + N` | Window goes to desktop N, **and so do you.** |
 
-Yeetmode is read **at press time**, so the toggle is live — no reload. It governs `super+ctrl+up` / `super+ctrl+down` too. And `super+shift+alt+N` is always silent regardless, for when you want to yeet exactly once without flipping the mode.
-
-<br>
+Set `follow_sent_window = true` and the two swap over. Both keys exist either way, so neither intention ever needs a mode.
 
 ## Bindings
 
 | Key | Does |
 |---|---|
 | `SUPER + 1…0` | Focus desktop N — **every panel** |
-| `SUPER + SHIFT + 1…0` | Send window to desktop N, keeping its panel *(follows unless yeetmode)* |
-| `SUPER + SHIFT + ALT + 1…0` | Send window to desktop N, never following |
+| `SUPER + SHIFT + 1…0` | Send window to desktop N, keeping its panel — **without following** |
+| `SUPER + SHIFT + ALT + 1…0` | Send window to desktop N **and follow it** |
 | `SUPER + CTRL + ↑ / ↓` | Throw the window at the panel above/below, keeping its desktop |
 | `SUPER + TAB` / `SUPER + SHIFT + TAB` | Next / previous desktop, wrapping |
 | `SUPER + CTRL + TAB` | The desktop you were on before this one |
 | `SUPER + scroll` | Next / previous desktop |
-| `SUPER + CTRL + Y` | Toggle yeetmode |
 | `SUPER + CTRL + S` | Swap what the two panels are showing |
 | `SUPER + CTRL + G` | Gather windows stranded by an unplugged monitor |
 
@@ -176,7 +185,6 @@ local peach = require("hyprpeach")
 | `peach.send_active_window_to_panel({ step, follow })` | Move a window between panels, keeping its desktop |
 | `peach.swap_panels()` | Swap what the two panels show |
 | `peach.gather_rogue_windows()` | Rescue windows stranded outside every band |
-| `peach.toggle_yeetmode()` / `peach.is_yeetmode()` | 🍑 |
 | `peach.describe()` | One line of live state, and whether the panels agree |
 
 ### Wiring up a status bar
@@ -195,6 +203,35 @@ The panels disagreeing is the one state this model cannot show you: each bar dra
 $ hyprctl eval 'return require("hyprpeach").describe()'
 panel 1 → desktop 5, panel 2 → desktop 5  [paired]
 ```
+
+<br>
+
+## On Omarchy
+
+[Omarchy](https://omarchy.org) ships Hyprland with its own Lua defaults, and hyprpeach is built to sit on top of them rather than beside them. The default chords match what Omarchy already binds, so the replacements land on the keys your hands already know, and the additions (`SUPER + CTRL + …`) were picked by checking `/usr/share/omarchy/default/hypr/bindings/` for what was free.
+
+```lua
+-- ~/.config/hypr/hyprland.lua, AFTER require("default.hypr.omarchy")
+package.path = os.getenv("HOME") .. "/.config/hypr/?/init.lua;" .. package.path
+require("hyprpeach").setup({ monitors_bottom_to_top = { … } })
+```
+
+> [!WARNING]
+> **Order matters.** `setup` unbinds Omarchy's single-dispatch `SUPER+N` before installing its own, and an unbind cannot remove a binding that does not exist yet. Omarchy's defaults must be loaded first.
+
+### The bar
+
+Omarchy's `omarchy.workspaces` widget filters to `id > 0 && id <= 10`, so a second monitor's band is invisible to it — every bar on every screen draws the *first* monitor's workspaces. And clicking one dispatches a single focus, splitting the pair.
+
+**[omarchy-desktops](https://github.com/hyprpeach/omarchy-desktops)** is the companion bar widget that fixes both:
+
+```bash
+omarchy plugin add https://github.com/hyprpeach/omarchy-desktops --enable
+omarchy plugin disable omarchy.workspaces
+```
+
+> [!NOTE]
+> Omarchy "plugins" are Quickshell **bar** plugins, a different extension point from Hyprland's Lua config. hyprpeach is a config library and is installed with `git clone`; only the bar widget is an `omarchy plugin`.
 
 <br>
 

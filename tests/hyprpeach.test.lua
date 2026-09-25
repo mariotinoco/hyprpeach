@@ -19,13 +19,16 @@ end
 --- A fresh stub compositor. `dispatched` records every dispatch in order,
 --- which is the only way to catch a paired switch that fires in the wrong one.
 local function stub_hyprland(parameters)
-  local recorder = { dispatched = {}, rules = {}, bound = {}, unbound = {}, notifications = {} }
+  local recorder = { dispatched = {}, rules = {}, bound = {}, actions = {}, unbound = {}, notifications = {} }
   local active_window = parameters.active_window
   local active_workspace = parameters.active_workspace
 
   _G.hl = {
     dispatch = function(descriptor) recorder.dispatched[#recorder.dispatched + 1] = descriptor end,
-    bind = function(keys, _, options) recorder.bound[keys] = options and options.description or true end,
+    bind = function(keys, action, options)
+      recorder.bound[keys] = options and options.description or true
+      recorder.actions[keys] = action
+    end,
     unbind = function(keys) recorder.unbound[#recorder.unbound + 1] = keys end,
     workspace_rule = function(rule) recorder.rules[#recorder.rules + 1] = rule end,
     get_active_window = function() return active_window end,
@@ -51,27 +54,9 @@ local function fresh_peach(parameters)
   local recorder = stub_hyprland(parameters)
   local peach = dofile("init.lua")
   peach.setup({
-    desktop_count = 10,
-    workspace_band_stride = 10,
     monitors_bottom_to_top = { BOTTOM, TOP },
-    yeetmode = parameters.yeetmode,
+    follow_sent_window = parameters.follow_sent_window,
     notify = false,
-    unbind_conflicting_defaults = true,
-    keys = {
-      focus_desktop_modifier = "SUPER",
-      send_window_modifier = "SUPER + SHIFT",
-      send_window_silently_modifier = "SUPER + SHIFT + ALT",
-      next_desktop = "SUPER + TAB",
-      previous_desktop = "SUPER + SHIFT + TAB",
-      former_desktop = "SUPER + CTRL + TAB",
-      next_desktop_scroll = "SUPER + mouse_down",
-      previous_desktop_scroll = "SUPER + mouse_up",
-      send_window_to_panel_above = "SUPER + CTRL + UP",
-      send_window_to_panel_below = "SUPER + CTRL + DOWN",
-      toggle_yeetmode = "SUPER + CTRL + Y",
-      swap_panels = "SUPER + CTRL + S",
-      gather_rogue_windows = "SUPER + CTRL + G",
-    },
   })
   return peach, recorder
 end
@@ -83,30 +68,32 @@ print("\nsetup refuses what it cannot honour")
 do
   stub_hyprland({})
   local peach = dofile("init.lua")
-  local ok, message = pcall(function() peach.setup({ desktop_count = 10 }) end)
-  check({ label = "a missing key is refused", got = ok, want = false })
-  check({ label = "and every missing key is named", got = message:find("workspace_band_stride", 1, true) ~= nil, want = true })
+
+  -- Only the monitors have no sensible default: nobody else knows what is on
+  -- your desk. Everything else falls back, so a first setup is one line.
+  local ok, message = pcall(function() peach.setup({}) end)
+  check({ label = "setup with no monitors is refused", got = ok, want = false })
+  check({ label = "and says which key it wanted", got = message:find("monitors_bottom_to_top", 1, true) ~= nil, want = true })
 
   local overlapping = pcall(function()
-    peach.setup({
-      desktop_count = 10, workspace_band_stride = 8, monitors_bottom_to_top = { BOTTOM, TOP },
-      yeetmode = false, notify = false, unbind_conflicting_defaults = false,
-      keys = { focus_desktop_modifier = "SUPER", send_window_modifier = "S", send_window_silently_modifier = "S",
-        next_desktop = "a", previous_desktop = "b", former_desktop = "c", next_desktop_scroll = "d",
-        previous_desktop_scroll = "e", send_window_to_panel_above = "f", send_window_to_panel_below = "g",
-        toggle_yeetmode = "h", swap_panels = "i", gather_rogue_windows = "j" },
-    })
+    peach.setup({ monitors_bottom_to_top = { BOTTOM, TOP }, desktop_count = 10, workspace_band_stride = 8 })
   end)
   -- Overlapping bands are accepted by Hyprland and pin each workspace to
   -- whichever rule it read last, so the symptom is a desktop on the wrong
   -- screen with nothing reporting it. Refused, not warned about.
   check({ label = "a stride under the desktop count is refused", got = overlapping, want = false })
+
+  -- A typo in a chord name would otherwise bind nothing and report nothing.
+  local typo = pcall(function()
+    peach.setup({ monitors_bottom_to_top = { BOTTOM }, keys = { next_dektop = "SUPER + TAB" } })
+  end)
+  check({ label = "an unknown key name is refused, not ignored", got = typo, want = false })
 end
 
 -- --------------------------------------------------------------------------
 print("\nworkspace rules pin every desktop to every panel")
 do
-  local _, recorder = fresh_peach({ yeetmode = false })
+  local _, recorder = fresh_peach({})
   check({ label = "2 panels x 10 desktops = 20 rules", got = #recorder.rules, want = 20 })
   check({ label = "bottom desktop 1 is workspace 1", got = recorder.rules[1].workspace, want = "1" })
   check({ label = "  ...on the bottom monitor", got = recorder.rules[1].monitor, want = BOTTOM })
@@ -122,7 +109,7 @@ end
 -- --------------------------------------------------------------------------
 print("\nthe number row is unbound BY KEYCODE")
 do
-  local _, recorder = fresh_peach({ yeetmode = false })
+  local _, recorder = fresh_peach({})
   local unbound = table.concat(recorder.unbound, " ")
   -- An unbind naming "SUPER + 1" matches nothing, leaves the default in place,
   -- and then BOTH bindings fire on one press.
@@ -136,7 +123,7 @@ end
 -- --------------------------------------------------------------------------
 print("\nfocus_desktop moves every panel, bottom LAST")
 do
-  local peach, recorder = fresh_peach({ yeetmode = false })
+  local peach, recorder = fresh_peach({})
   peach.focus_desktop({ desktop = 3 })
   check({ label = "one dispatch per panel", got = #recorder.dispatched, want = 2 })
   -- Focus follows whichever half switched last, and eye level is the bottom
@@ -150,7 +137,7 @@ end
 print("\nsending a window keeps it on its own panel")
 do
   -- A window on the TOP panel: workspace 15 is top's desktop 5.
-  local peach, recorder = fresh_peach({ yeetmode = false, active_window = { workspace = { id = 15 } } })
+  local peach, recorder = fresh_peach({ active_window = { workspace = { id = 15 } } })
   peach.send_active_window_to_desktop({ desktop = 2, follow = false })
   check({ label = "a top-panel window goes to top's desktop 2 (12)", got = recorder.dispatched[1].options.workspace, want = "12" })
   -- The move dispatcher's own follow switches the window's monitor and only
@@ -158,36 +145,61 @@ do
   check({ label = "the move itself never follows", got = recorder.dispatched[1].options.follow, want = false })
   check({ label = "follow=false dispatches nothing else", got = #recorder.dispatched, want = 1 })
 
-  local bottom_peach, bottom_recorder = fresh_peach({ yeetmode = false, active_window = { workspace = { id = 5 } } })
+  local bottom_peach, bottom_recorder = fresh_peach({ active_window = { workspace = { id = 5 } } })
   bottom_peach.send_active_window_to_desktop({ desktop = 2, follow = false })
   check({ label = "a bottom-panel window goes to bottom's desktop 2", got = bottom_recorder.dispatched[1].options.workspace, want = "2" })
 end
 
 -- --------------------------------------------------------------------------
-print("\nyeetmode decides whether your eyes follow")
+print("\nfollow_sent_window decides whether your eyes follow")
 do
-  local peach, recorder = fresh_peach({ yeetmode = false, active_window = { workspace = { id = 5 } } })
-  peach.send_active_window_to_desktop({ desktop = 8, follow = true })
-  -- move, then both panels, then re-focus the window it just sent.
-  check({ label = "following = move + 2 panels + refocus", got = #recorder.dispatched, want = 4 })
-  check({ label = "  ...and ends on the window", got = recorder.dispatched[4].options.window ~= nil, want = true })
+  -- The default is NOT to follow: sending a window is usually clearing the desk,
+  -- not moving to the work, and following interrupts the task you stayed for.
+  local peach, recorder = fresh_peach({ active_window = { workspace = { id = 5 } } })
+  peach.send_active_window_to_desktop({ desktop = 8, follow = false })
+  check({ label = "not following is one dispatch: the move", got = #recorder.dispatched, want = 1 })
 
-  check({ label = "yeetmode starts off", got = peach.is_yeetmode(), want = false })
-  peach.toggle_yeetmode()
-  check({ label = "and toggles live", got = peach.is_yeetmode(), want = true })
+  local following, follow_recorder = fresh_peach({ active_window = { workspace = { id = 5 } } })
+  following.send_active_window_to_desktop({ desktop = 8, follow = true })
+  -- move, then both panels, then re-focus the window it just sent.
+  check({ label = "following = move + 2 panels + refocus", got = #follow_recorder.dispatched, want = 4 })
+  check({ label = "  ...and ends on the window", got = follow_recorder.dispatched[4].options.window ~= nil, want = true })
+end
+
+-- --------------------------------------------------------------------------
+print("\nthe send bindings read the config field, not a mode")
+do
+  -- Default off: the plain send does not follow, and the ALT variant does.
+  local _, recorder = fresh_peach({ active_window = { workspace = { id = 5 } } })
+  check({ label = "plain send is bound", got = recorder.bound["SUPER + SHIFT + code:12"], want = "Send window to desktop 3" })
+  check({ label = "the follow escape hatch is bound", got = recorder.bound["SUPER + SHIFT + ALT + code:12"], want = "Send window to desktop 3 and follow it" })
+  check({ label = "nothing binds a yeetmode toggle any more", got = recorder.bound["SUPER + CTRL + Y"], want = nil })
+
+  -- Press the key for real. This is the whole point of the change: out of the
+  -- box, sending a window must NOT drag your view along with it.
+  recorder.actions["SUPER + SHIFT + code:12"]()
+  check({ label = "BY DEFAULT the plain send does not follow", got = #recorder.dispatched, want = 1 })
+  check({ label = "  ...it only moves the window", got = recorder.dispatched[1].kind, want = "move" })
+  check({ label = "  ...to bottom desktop 3", got = recorder.dispatched[1].options.workspace, want = "3" })
+
+  -- And opting in flips it, without any mode to remember.
+  local opted, opted_recorder = fresh_peach({ active_window = { workspace = { id = 5 } }, follow_sent_window = true })
+  local _ = opted
+  opted_recorder.actions["SUPER + SHIFT + code:12"]()
+  check({ label = "follow_sent_window = true makes the same key follow", got = #opted_recorder.dispatched, want = 4 })
 end
 
 -- --------------------------------------------------------------------------
 print("\nthrowing a window at the other panel keeps its desktop")
 do
   -- Bottom panel, desktop 5 (workspace 5) -> top panel, still desktop 5 (15).
-  local peach, recorder = fresh_peach({ yeetmode = false, active_window = { workspace = { id = 5 } } })
+  local peach, recorder = fresh_peach({ active_window = { workspace = { id = 5 } } })
   peach.send_active_window_to_panel({ step = 1, follow = false })
   check({ label = "bottom desktop 5 -> top desktop 5 (15)", got = recorder.dispatched[1].options.workspace, want = "15" })
 
   -- There is no panel above the top one, and wrapping to the bottom would be a
   -- surprise, so this does nothing rather than something clever.
-  local top_peach, top_recorder = fresh_peach({ yeetmode = false, active_window = { workspace = { id = 15 } } })
+  local top_peach, top_recorder = fresh_peach({ active_window = { workspace = { id = 15 } } })
   top_peach.send_active_window_to_panel({ step = 1, follow = false })
   check({ label = "off the top of the stack does nothing", got = #top_recorder.dispatched, want = 0 })
 end
@@ -195,17 +207,17 @@ end
 -- --------------------------------------------------------------------------
 print("\ndesktops wrap, special workspaces are left alone")
 do
-  local peach, recorder = fresh_peach({ yeetmode = false, active_workspace = { id = 1 } })
+  local peach, recorder = fresh_peach({ active_workspace = { id = 1 } })
   peach.step_desktop({ step = -1 })
   -- Lua's % is non-negative for a positive divisor, so this needs no special case.
   check({ label = "stepping back off desktop 1 wraps to 10", got = recorder.dispatched[2].options.workspace, want = "10" })
 
-  local wrap_peach, wrap_recorder = fresh_peach({ yeetmode = false, active_workspace = { id = 10 } })
+  local wrap_peach, wrap_recorder = fresh_peach({ active_workspace = { id = 10 } })
   wrap_peach.step_desktop({ step = 1 })
   check({ label = "stepping past desktop 10 wraps to 1", got = wrap_recorder.dispatched[2].options.workspace, want = "1" })
 
   -- A scratchpad has no desktop to bring the other panels to.
-  local special_peach, special_recorder = fresh_peach({ yeetmode = false, active_workspace = { id = -99 } })
+  local special_peach, special_recorder = fresh_peach({ active_workspace = { id = -99 } })
   special_peach.step_desktop({ step = 1 })
   check({ label = "a special workspace dispatches nothing", got = #special_recorder.dispatched, want = 0 })
   check({ label = "and has no desktop", got = special_peach.current_desktop(), want = nil })
@@ -220,7 +232,7 @@ do
     { workspace = { id = 47 } },   -- outside every band: a monitor went away
     { workspace = { id = -3 } },   -- special: not stranded, deliberately elsewhere
   }
-  local peach, recorder = fresh_peach({ yeetmode = false, windows = windows, active_workspace = { id = 2 } })
+  local peach, recorder = fresh_peach({ windows = windows, active_workspace = { id = 2 } })
   peach.gather_rogue_windows()
   check({ label = "only the stranded window is moved", got = #recorder.dispatched, want = 1 })
   check({ label = "onto the desktop in front of you", got = recorder.dispatched[1].options.workspace, want = "2" })
@@ -233,11 +245,11 @@ do
     [BOTTOM] = { active_workspace = { id = 5 } },
     [TOP] = { active_workspace = { id = 15 } },
   }
-  local peach = fresh_peach({ yeetmode = false, monitors = monitors })
+  local peach = fresh_peach({ monitors = monitors })
   check({ label = "matching desktops read as paired", got = peach.describe():find("[paired]", 1, true) ~= nil, want = true })
 
   monitors[TOP] = { active_workspace = { id = 17 } }
-  local split_peach = fresh_peach({ yeetmode = false, monitors = monitors })
+  local split_peach = fresh_peach({ monitors = monitors })
   check({ label = "a split is called out loudly", got = split_peach.describe():find("PANELS DISAGREE", 1, true) ~= nil, want = true })
 end
 

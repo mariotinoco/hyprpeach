@@ -21,6 +21,46 @@
 
 local peach = {}
 
+--- Everything `setup` did not have to be told.
+---
+--- These are tuned for a stock Omarchy/Hyprland keymap: the number row and the
+--- TAB chords match what those already bind, so the replacements land on the
+--- keys muscle memory expects, and the additions sit on chords checked against
+--- Omarchy's defaults. Only `monitors_bottom_to_top` has no sensible default,
+--- because nobody else knows what is on your desk.
+local DEFAULTS = {
+  desktop_count = 10,
+  workspace_band_stride = 10,
+
+  --- WHETHER SENDING A WINDOW TAKES YOU WITH IT. Off by default, which is the
+  --- opposite of most compositors, on purpose: sending a window somewhere is
+  --- usually *clearing your desk*, not *moving to the work*. You are looking at
+  --- the thing you want to keep looking at, and the window you are throwing is
+  --- the one you have finished with. Following it interrupts the task you
+  --- stayed for. The other intention is real, so it keeps its own modifier —
+  --- `send_window_and_follow_modifier` — rather than a mode you have to
+  --- remember the state of.
+  follow_sent_window = false,
+
+  notify = true,
+  unbind_conflicting_defaults = true,
+
+  keys = {
+    focus_desktop_modifier = "SUPER",
+    send_window_modifier = "SUPER + SHIFT",
+    send_window_and_follow_modifier = "SUPER + SHIFT + ALT",
+    next_desktop = "SUPER + TAB",
+    previous_desktop = "SUPER + SHIFT + TAB",
+    former_desktop = "SUPER + CTRL + TAB",
+    next_desktop_scroll = "SUPER + mouse_down",
+    previous_desktop_scroll = "SUPER + mouse_up",
+    send_window_to_panel_above = "SUPER + CTRL + UP",
+    send_window_to_panel_below = "SUPER + CTRL + DOWN",
+    swap_panels = "SUPER + CTRL + S",
+    gather_rogue_windows = "SUPER + CTRL + G",
+  },
+}
+
 --- Populated by `setup`. Nothing here is written anywhere else.
 local state = {
   desktop_count = nil,
@@ -29,34 +69,8 @@ local state = {
   --- switches last and therefore keeps the focus; on a desk with stacked
   --- monitors the bottom one is at eye level.
   bands = nil,
-  yeetmode = nil,
+  follow_sent_window = nil,
   notify = nil,
-}
-
-local REQUIRED_OPTIONS = {
-  "desktop_count",
-  "workspace_band_stride",
-  "monitors_bottom_to_top",
-  "yeetmode",
-  "notify",
-  "unbind_conflicting_defaults",
-  "keys",
-}
-
-local REQUIRED_KEYS = {
-  "focus_desktop_modifier",
-  "send_window_modifier",
-  "send_window_silently_modifier",
-  "next_desktop",
-  "previous_desktop",
-  "former_desktop",
-  "next_desktop_scroll",
-  "previous_desktop_scroll",
-  "send_window_to_panel_above",
-  "send_window_to_panel_below",
-  "toggle_yeetmode",
-  "swap_panels",
-  "gather_rogue_windows",
 }
 
 -- ---------------------------------------------------------------------------
@@ -254,23 +268,6 @@ function peach.gather_rogue_windows()
   announce({ text = gathered == 0 and "no stranded windows" or ("gathered " .. gathered .. " stranded window(s)") })
 end
 
---- Is yeetmode on?
-function peach.is_yeetmode()
-  return state.yeetmode
-end
-
---- Flip yeetmode and say so.
----
---- YEETMODE. Off, sending a window takes you with it — you wanted to work on
---- it somewhere else. On, the window leaves and you do not move: you are
---- clearing your desk, not following the paperwork. Two genuinely different
---- intentions on one key, which is why it is a mode rather than a second
---- binding nobody would remember.
-function peach.toggle_yeetmode()
-  state.yeetmode = not state.yeetmode
-  announce({ text = state.yeetmode and "yeetmode ON — windows leave, you stay" or "yeetmode off — you follow the window" })
-end
-
 --- A one-line description of the live pairing, for a bar or a `hyprctl eval`.
 --- Reports each panel's desktop and whether the panels agree, which is the one
 --- state this model cannot otherwise show: each bar draws its own panel's
@@ -297,16 +294,6 @@ end
 
 local function refuse(parameters)
   error("hyprpeach: " .. parameters.reason .. "\nsee README.md for a complete setup() call", 0)
-end
-
-local function check_required(parameters)
-  local missing = {}
-  for _, key in ipairs(parameters.required) do
-    if parameters.given[key] == nil then missing[#missing + 1] = key end
-  end
-  if #missing > 0 then
-    refuse({ reason = parameters.label .. " is missing: " .. table.concat(missing, ", ") })
-  end
 end
 
 --- Pin every desktop to every panel, permanently.
@@ -345,7 +332,7 @@ local function unbind_conflicting_defaults(parameters)
     local keycode = "code:" .. tostring(desktop + 9)
     hl.unbind(keys.focus_desktop_modifier .. " + " .. keycode)
     hl.unbind(keys.send_window_modifier .. " + " .. keycode)
-    hl.unbind(keys.send_window_silently_modifier .. " + " .. keycode)
+    hl.unbind(keys.send_window_and_follow_modifier .. " + " .. keycode)
   end
   -- Every one of these is a single dispatch in the stock config, so every one
   -- of them splits the panels apart. `e+1` is the clearest: it walks to the next
@@ -366,15 +353,18 @@ local function create_bindings(parameters)
       peach.focus_desktop({ desktop = desktop })
     end, { description = "Focus desktop " .. desktop })
 
-    -- Yeetmode is read HERE, at press time, not captured when the binding was
-    -- created — that is what makes the toggle live rather than a restart away.
+    -- `follow_sent_window` is read HERE, at press time, so a caller that flips
+    -- it at runtime gets the new behaviour without rebinding anything.
     hl.bind(keys.send_window_modifier .. " + " .. keycode, function()
-      peach.send_active_window_to_desktop({ desktop = desktop, follow = not state.yeetmode })
+      peach.send_active_window_to_desktop({ desktop = desktop, follow = state.follow_sent_window })
     end, { description = "Send window to desktop " .. desktop })
 
-    hl.bind(keys.send_window_silently_modifier .. " + " .. keycode, function()
-      peach.send_active_window_to_desktop({ desktop = desktop, follow = false })
-    end, { description = "Send window to desktop " .. desktop .. " without following" })
+    -- The escape hatch, whichever way `follow_sent_window` is set: this one
+    -- always takes you along. With the default it is the interesting half of
+    -- the pair — "I am moving to that work", said once, without a mode.
+    hl.bind(keys.send_window_and_follow_modifier .. " + " .. keycode, function()
+      peach.send_active_window_to_desktop({ desktop = desktop, follow = true })
+    end, { description = "Send window to desktop " .. desktop .. " and follow it" })
   end
 
   hl.bind(keys.next_desktop, function() peach.step_desktop({ step = 1 }) end, { description = "Next desktop" })
@@ -384,62 +374,83 @@ local function create_bindings(parameters)
   hl.bind(keys.former_desktop, function() peach.focus_former_desktop() end, { description = "Former desktop" })
 
   hl.bind(keys.send_window_to_panel_above, function()
-    peach.send_active_window_to_panel({ step = 1, follow = not state.yeetmode })
+    peach.send_active_window_to_panel({ step = 1, follow = state.follow_sent_window })
   end, { description = "Send window to the panel above" })
   hl.bind(keys.send_window_to_panel_below, function()
-    peach.send_active_window_to_panel({ step = -1, follow = not state.yeetmode })
+    peach.send_active_window_to_panel({ step = -1, follow = state.follow_sent_window })
   end, { description = "Send window to the panel below" })
 
-  hl.bind(keys.toggle_yeetmode, function() peach.toggle_yeetmode() end, { description = "Toggle yeetmode" })
   hl.bind(keys.swap_panels, function() peach.swap_panels() end, { description = "Swap what the panels show" })
   hl.bind(keys.gather_rogue_windows, function() peach.gather_rogue_windows() end, { description = "Gather stranded windows" })
 end
 
 --- Configure hyprpeach and install its workspace rules and bindings.
 ---
---- `monitors_bottom_to_top` is a list of monitor selectors in PHYSICAL order,
---- bottom first. The first entry takes the un-offset band, so on that monitor
---- desktop N is simply workspace N.
+--- ONLY `monitors_bottom_to_top` IS REQUIRED. It is a list of monitor
+--- selectors in PHYSICAL order, bottom first; the first entry takes the
+--- un-offset band, so on that monitor desktop N is simply workspace N.
+--- Everything else falls back to DEFAULTS above, which are tuned so that a
+--- stock Omarchy or Hyprland keymap keeps working.
 ---
 --- PREFER `desc:` SELECTORS WITH THE SERIAL. hyprsplit and
---- split-monitor-workspaces assign bands by connector name or monitor ID, which
---- is fine until two monitors are the same model: connector names change when
---- cables move ports, and then the desktops silently swap screens with nothing
---- reporting it. `hyprctl monitors all` prints the full description; the
---- trailing token is the serial.
+--- split-monitor-workspaces assign bands by connector name or monitor ID,
+--- which is fine until two monitors are the same model: connector names change
+--- when cables move ports, and then the desktops silently swap screens with
+--- nothing reporting it. `hyprctl monitors all` prints the full description;
+--- the trailing token is the serial.
+---
+--- `keys` is merged key-by-key, so overriding one chord keeps the rest.
 function peach.setup(options)
-  check_required({ given = options, required = REQUIRED_OPTIONS, label = "setup()" })
-  check_required({ given = options.keys, required = REQUIRED_KEYS, label = "setup().keys" })
-
-  if #options.monitors_bottom_to_top < 1 then
-    refuse({ reason = "monitors_bottom_to_top is empty; name at least one monitor" })
+  options = options or {}
+  if options.monitors_bottom_to_top == nil or #options.monitors_bottom_to_top < 1 then
+    refuse({ reason = "monitors_bottom_to_top is required: list your monitors in physical order, bottom first" })
   end
+
+  local function chosen(key)
+    if options[key] ~= nil then return options[key] end
+    return DEFAULTS[key]
+  end
+
+  local desktop_count = chosen("desktop_count")
+  local workspace_band_stride = chosen("workspace_band_stride")
+
   -- A stride shorter than the desktop count makes two bands overlap, and
   -- Hyprland would accept the rules and pin each workspace to whichever rule it
   -- read last. The symptom is a desktop quietly appearing on the wrong panel,
   -- so this is refused rather than warned about.
-  if options.workspace_band_stride < options.desktop_count then
+  if workspace_band_stride < desktop_count then
     refuse({
       reason = "workspace_band_stride ("
-        .. options.workspace_band_stride
+        .. workspace_band_stride
         .. ") is smaller than desktop_count ("
-        .. options.desktop_count
+        .. desktop_count
         .. "), so the monitors' workspace bands would overlap",
     })
   end
 
-  state.desktop_count = options.desktop_count
-  state.workspace_band_stride = options.workspace_band_stride
-  state.yeetmode = options.yeetmode
-  state.notify = options.notify
+  state.desktop_count = desktop_count
+  state.workspace_band_stride = workspace_band_stride
+  state.follow_sent_window = chosen("follow_sent_window")
+  state.notify = chosen("notify")
   state.bands = {}
   for index, monitor in ipairs(options.monitors_bottom_to_top) do
-    state.bands[index] = { monitor = monitor, workspace_band_start = (index - 1) * options.workspace_band_stride }
+    state.bands[index] = { monitor = monitor, workspace_band_start = (index - 1) * workspace_band_stride }
+  end
+
+  -- Merged per key, not wholesale: overriding one chord should not silently
+  -- unbind the twelve you did not mention.
+  local keys = {}
+  for key, value in pairs(DEFAULTS.keys) do keys[key] = value end
+  for key, value in pairs(options.keys or {}) do
+    if DEFAULTS.keys[key] == nil then
+      refuse({ reason = "unknown key in setup().keys: " .. tostring(key) })
+    end
+    keys[key] = value
   end
 
   create_workspace_rules()
-  if options.unbind_conflicting_defaults then unbind_conflicting_defaults({ keys = options.keys }) end
-  create_bindings({ keys = options.keys })
+  if chosen("unbind_conflicting_defaults") then unbind_conflicting_defaults({ keys = keys }) end
+  create_bindings({ keys = keys })
 
   return peach
 end
