@@ -24,9 +24,9 @@
 <img src="docs/hyprpeach.svg" alt="A desktop is a set of workspaces, one pinned to every monitor. Pressing super+2 moves every panel to its own desktop 2 at once, instead of teleporting focus to whichever monitor happened to own workspace 2." width="100%">
 </div>
 
-Hyprland cannot show one workspace on two monitors at once. Asked directly, its maintainer's answer was [*"you can't do that"*](https://github.com/hyprwm/Hyprland/discussions/10088).
+Hyprland cannot show one workspace on two monitors at once — asked directly, its maintainer's answer was [*"you can't do that"*](https://github.com/hyprwm/Hyprland/discussions/10088).
 
-So stop trying. **A desktop is not a workspace — a desktop is a _set_ of workspaces**, one pinned to each monitor, and every desktop-level action dispatches once per monitor. Ten desktops on two panels means the bottom monitor owns workspaces 1–10 and the top owns 11–20. Press `super+3` and **both panels turn together**, always, whichever one you were looking at.
+So stop trying. **A desktop is a _set_ of workspaces**, one pinned to each monitor, and every desktop action dispatches once per monitor. Press `super+3` and both panels turn together, always.
 
 <br>
 
@@ -36,13 +36,7 @@ So stop trying. **A desktop is not a workspace — a desktop is a _set_ of works
 <img src="docs/keymap.svg" alt="One rule: SUPER moves your view, SUPER plus SHIFT moves the window. Numbers are absolute and arrows are relative; left and right mean desktops, up and down mean panels." width="100%">
 </div>
 
-|  | **`SUPER`** — moves your view | **`SUPER + SHIFT`** — moves the window |
-|---|---|---|
-| **`1` … `0`** | Go to that desktop | Fling the window to that desktop |
-| **`←` `→`** | Go to the desktop beside it | Fling it one desktop along |
-| **`↑` `↓`** | *(left alone — focuses windows)* | Fling it to the panel above / below |
-
-Nothing else to learn. Your view follows a window you fling; set [`focus_follows_fling`](#configure) to `false` if you would rather it didn't.
+Nothing else to learn. `SUPER + ↑ ↓` is left alone, so directional window focus survives on the axis the panels are stacked on. Your view follows a window you fling — set [`focus_follows_fling`](#configure) to `false` if you would rather it didn't.
 
 <br>
 
