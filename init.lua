@@ -29,18 +29,19 @@ local peach = {}
 --- Omarchy's defaults. Only `monitors_bottom_to_top` has no sensible default,
 --- because nobody else knows what is on your desk.
 local DEFAULTS = {
-  desktop_count = 10,
+  desktop_count = 8,
   workspace_band_stride = 10,
 
-  --- WHETHER SENDING A WINDOW TAKES YOU WITH IT. Off by default, which is the
-  --- opposite of most compositors, on purpose: sending a window somewhere is
-  --- usually *clearing your desk*, not *moving to the work*. You are looking at
-  --- the thing you want to keep looking at, and the window you are throwing is
-  --- the one you have finished with. Following it interrupts the task you
-  --- stayed for. The other intention is real, so it keeps its own modifier —
-  --- `send_window_and_follow_modifier` — rather than a mode you have to
-  --- remember the state of.
-  follow_sent_window = false,
+  --- WHETHER YOUR VIEW FOLLOWS A WINDOW YOU FLING.
+  ---
+  --- Named after `focus follows mouse`, and true for the same reason: the
+  --- pointer of attention should end up where the thing you just acted on is.
+  --- Flinging a window to another desktop or another panel is a decision about
+  --- where you are going to work next, so the view goes with it.
+  ---
+  --- Set it false and a fling becomes purely an act of tidying: the window
+  --- leaves and you carry on where you are.
+  focus_follows_fling = true,
 
   notify = true,
   unbind_conflicting_defaults = true,
@@ -118,7 +119,7 @@ local state = {
   --- switches last and therefore keeps the focus; on a desk with stacked
   --- monitors the bottom one is at eye level.
   bands = nil,
-  follow_sent_window = nil,
+  focus_follows_fling = nil,
   notify = nil,
 }
 
@@ -395,8 +396,12 @@ local function unbind_conflicting_defaults(parameters)
   -- both here and by the stock configs, because a keycode survives a keyboard
   -- layout change. An unbind naming `SUPER + 1` matches nothing, leaves the
   -- default in place, and then BOTH bindings fire on one press.
-  for desktop = 1, state.desktop_count do
-    local keycode = "code:" .. tostring(desktop + 9)
+  -- The stock number row is TEN keys whatever `desktop_count` is. Clearing
+  -- only as many as there are desktops would leave the rest bound to flat
+  -- workspaces -- with eight desktops, SUPER+9 would still jump to a ninth
+  -- workspace on one panel and split the desk, and nothing would report it.
+  for keyIndex = 1, 10 do
+    local keycode = "code:" .. tostring(keyIndex + 9)
     for _, modifier in ipairs(STOCK_NUMBER_ROW_MODIFIERS) do
       hl.unbind(modifier .. " + " .. keycode)
     end
@@ -441,13 +446,13 @@ local function create_bindings(parameters)
       peach.focus_desktop({ desktop = desktop })
     end, "Focus desktop " .. desktop)
 
-    -- `follow_sent_window` is read HERE, at press time, so a caller that flips
+    -- `focus_follows_fling` is read HERE, at press time, so a caller that flips
     -- it at runtime gets the new behaviour without rebinding anything.
     bind(on_number_row(keys.send_window_modifier, keycode), function()
-      peach.send_active_window_to_desktop({ desktop = desktop, follow = state.follow_sent_window })
+      peach.send_active_window_to_desktop({ desktop = desktop, follow = state.focus_follows_fling })
     end, "Send window to desktop " .. desktop)
 
-    -- Off by default. The escape hatch for whichever way `follow_sent_window`
+    -- Off by default. The escape hatch for whichever way `focus_follows_fling`
     -- is set: this one always takes you along.
     bind(on_number_row(keys.send_window_and_follow_modifier, keycode), function()
       peach.send_active_window_to_desktop({ desktop = desktop, follow = true })
@@ -460,7 +465,7 @@ local function create_bindings(parameters)
 
   local function fling(amount)
     return function()
-      peach.send_active_window_to_relative_desktop({ step = amount, follow = state.follow_sent_window })
+      peach.send_active_window_to_relative_desktop({ step = amount, follow = state.focus_follows_fling })
     end
   end
 
@@ -478,10 +483,10 @@ local function create_bindings(parameters)
   bind(keys.send_window_to_previous_desktop, fling(-1), "Send window to the previous desktop")
   bind(keys.send_window_to_next_desktop, fling(1), "Send window to the next desktop")
   bind(keys.send_window_to_panel_above, function()
-    peach.send_active_window_to_panel({ step = 1, follow = state.follow_sent_window })
+    peach.send_active_window_to_panel({ step = 1, follow = state.focus_follows_fling })
   end, "Send window to the panel above")
   bind(keys.send_window_to_panel_below, function()
-    peach.send_active_window_to_panel({ step = -1, follow = state.follow_sent_window })
+    peach.send_active_window_to_panel({ step = -1, follow = state.focus_follows_fling })
   end, "Send window to the panel below")
 
   bind(keys.swap_panels, function() peach.swap_panels() end, "Swap what the panels show")
@@ -534,7 +539,7 @@ function peach.setup(options)
 
   state.desktop_count = desktop_count
   state.workspace_band_stride = workspace_band_stride
-  state.follow_sent_window = chosen("follow_sent_window")
+  state.focus_follows_fling = chosen("focus_follows_fling")
   state.notify = chosen("notify")
   state.bands = {}
   for index, monitor in ipairs(options.monitors_bottom_to_top) do

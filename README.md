@@ -43,10 +43,10 @@ Two monitors and a stride of 10 gives you desktop 3 = `{3, 13}`. Press `super+3`
 | `super+N` | Teleports focus to whichever monitor owns workspace N | Every panel moves to **its own** desktop N |
 | Where a workspace lives | Whichever monitor had focus when it was born | Pinned to one monitor, by **EDID serial** |
 | An emptied workspace | **Destroyed** — and forgets its monitor | Persists. Always there, always the same screen |
-| `super+TAB` | Walks to the next workspace *that exists* — usually on the other screen | Steps the desktop, both panels, wraps at the ends |
+| `super+←` `→` | Focuses a window one place over | Steps the whole desk one desktop, both panels, wrapping |
 | Sending a window to another screen | No binding — `moveworkspacetomonitor` moves the *whole workspace* | One window crosses; both desktops stay intact |
 | Unplugging a monitor | Its windows are stranded where no key can reach them | `gather_rogue_windows` sweeps them back |
-| Sending a window away | Always drags your eyes along with it | The window leaves, **you stay** — with a modifier for when you do want to follow |
+| Flinging a window away | No single-key way to cross screens at all | One key per direction, and your view lands with it |
 
 <br>
 
@@ -101,11 +101,11 @@ require("hyprpeach").setup({
   -- un-offset band, so on that monitor desktop N is simply workspace N.
   monitors_bottom_to_top = { … },
 
-  desktop_count         = 10,
+  desktop_count         = 8,
   workspace_band_stride = 10,
 
-  -- Whether sending a window takes you with it. See below.
-  follow_sent_window = false,
+  -- Whether your view follows a window you fling. See above.
+  focus_follows_fling = true,
 
   notify                      = true,
   unbind_conflicting_defaults = true,
@@ -142,35 +142,36 @@ require("hyprpeach").setup({
 
 <br>
 
-## Sending a window
+## Flinging a window
 
-`follow_sent_window` is **`false`** by default, which is the opposite of most compositors, on purpose.
+`focus_follows_fling` is **`true`** by default, and is named after `focus follows mouse` for the same reason: the pointer of attention should end up where the thing you just acted on is. Flinging a window to another desktop or another panel is a decision about where you are going to work next, so your view goes with it — and the desktop number flashes up as it lands.
 
-Sending a window somewhere is usually *clearing your desk*, not *moving to the work*. You are looking at the thing you want to keep looking at, and the window you are throwing is the one you have finished with — so dragging your view along with it interrupts the task you stayed for.
+Set it `false` and a fling becomes purely an act of tidying: the window leaves, you carry on where you are.
 
-The other intention is real, so it keeps its own modifier rather than a mode whose state you have to remember:
+```lua
+require("hyprpeach").setup({
+  monitors_bottom_to_top = { … },
+  focus_follows_fling    = false,  -- the window goes; you stay
+})
+```
 
-| Key | Does |
-|---|---|
-| `SUPER + SHIFT + N` | Window goes to desktop N. **You stay.** |
-| `SUPER + SHIFT + ALT + N` | Window goes to desktop N, **and so do you.** |
-
-Set `follow_sent_window = true` and the two swap over. Both keys exist either way, so neither intention ever needs a mode.
+<br>
 
 ## Bindings
 
-**One rule: `SUPER` moves you, `SUPER + SHIFT` moves the window.** It holds for both halves of the keyboard, and that is the whole of what there is to learn.
-
-| | Numbers — absolute | Arrows — relative |
+|  | **`SUPER`** — moves your view | **`SUPER + SHIFT`** — moves the window |
 |---|---|---|
-| **`SUPER`** — move me | `1…0` go to that desktop | `←` `→` go to the desktop beside it |
-| **`SUPER + SHIFT`** — move the window | `1…0` fling it to that desktop | `←` `→` fling it one along · `↑` `↓` fling it to the panel above / below |
+| **`1` … `8`** | Go to that desktop | Fling the window to that desktop |
+| **`←` `→`** | Go to the desktop beside it | Fling it one desktop along |
+| **`↑` `↓`** | *(left alone — focuses windows)* | Fling it to the panel above / below |
 
-Left and right mean **desktops** because desktops are a strip. Up and down mean **panels** because panels are stacked. Same gesture, same meaning, nothing else to remember.
+That is the whole keymap. `SUPER` moves **you**, `SUPER + SHIFT` moves the **window**; numbers are absolute, arrows are relative. Left and right mean **desktops** because desktops are a strip, up and down mean **panels** because panels are stacked.
+
+Your view follows a window you fling — see [`focus_follows_fling`](#flinging-a-window).
 
 ### What this displaces
 
-These are stock Omarchy bindings, given up on purpose — on a two-panel desk the desktop strip is travelled far more often than a window is nudged one place left:
+Stock Omarchy bindings, given up on purpose: on a two-panel desk the desktop strip is travelled far more often than a window is nudged one place left.
 
 | Chord | Was | Now |
 |---|---|---|
@@ -182,10 +183,10 @@ These are stock Omarchy bindings, given up on purpose — on a two-panel desk th
 
 ### Off by default
 
-`SUPER + TAB`, `SUPER + SHIFT + TAB`, `SUPER + CTRL + TAB`, `SUPER + scroll` and `SUPER + SHIFT + ALT + 1…0` are all bound to nothing — the rule above already covers the day. Give any of them a chord in `keys` to bring it back.
+`SUPER + TAB`, `SUPER + SHIFT + TAB`, `SUPER + CTRL + TAB`, `SUPER + scroll` and `SUPER + SHIFT + ALT + 1…8` are bound to nothing — the table above already covers the day. Give any of them a chord in `keys` to bring it back.
 
 > [!IMPORTANT]
-> Their **stock** bindings are still cleared. A chord hyprpeach declines to bind is not a chord that falls silent — it is the stock one, still live, still moving a single panel. Turning a hyprpeach binding off means the key does nothing, not that it quietly goes back to splitting your desk.
+> Their **stock** bindings are still cleared, and so is the whole ten-key number row even when you have fewer desktops. A chord hyprpeach declines to bind is not a chord that falls silent — it is the stock one, still live, still moving a single panel.
 
 <br>
 

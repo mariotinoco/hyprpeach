@@ -55,7 +55,7 @@ local function fresh_peach(parameters)
   local peach = dofile("init.lua")
   peach.setup({
     monitors_bottom_to_top = { BOTTOM, TOP },
-    follow_sent_window = parameters.follow_sent_window,
+    focus_follows_fling = parameters.focus_follows_fling,
     notify = false,
     keys = parameters.keys,
   })
@@ -95,14 +95,14 @@ end
 print("\nworkspace rules pin every desktop to every panel")
 do
   local _, recorder = fresh_peach({})
-  check({ label = "2 panels x 10 desktops = 20 rules", got = #recorder.rules, want = 20 })
+  check({ label = "2 panels x 8 desktops = 16 rules", got = #recorder.rules, want = 16 })
   check({ label = "bottom desktop 1 is workspace 1", got = recorder.rules[1].workspace, want = "1" })
   check({ label = "  ...on the bottom monitor", got = recorder.rules[1].monitor, want = BOTTOM })
   check({ label = "  ...and is the default", got = recorder.rules[1].default, want = true })
   check({ label = "bottom desktop 2 is NOT default", got = recorder.rules[2].default, want = false })
-  check({ label = "top desktop 1 is workspace 11", got = recorder.rules[11].workspace, want = "11" })
-  check({ label = "  ...on the top monitor", got = recorder.rules[11].monitor, want = TOP })
-  check({ label = "top desktop 10 is workspace 20", got = recorder.rules[20].workspace, want = "20" })
+  check({ label = "top desktop 1 is workspace 11", got = recorder.rules[9].workspace, want = "11" })
+  check({ label = "  ...on the top monitor", got = recorder.rules[9].monitor, want = TOP })
+  check({ label = "top desktop 8 is workspace 18", got = recorder.rules[16].workspace, want = "18" })
   -- Without this an emptied workspace is destroyed and forgets its monitor.
   check({ label = "every rule is persistent", got = recorder.rules[7].persistent, want = true })
 end
@@ -115,7 +115,9 @@ do
   -- An unbind naming "SUPER + 1" matches nothing, leaves the default in place,
   -- and then BOTH bindings fire on one press.
   check({ label = "desktop 1 unbinds code:10", got = unbound:find("SUPER + code:10", 1, true) ~= nil, want = true })
-  check({ label = "desktop 10 unbinds code:19", got = unbound:find("SUPER + code:19", 1, true) ~= nil, want = true })
+  -- Ten keys cleared even with eight desktops, or SUPER+9 stays bound to a
+  -- flat workspace and splits the desk.
+  check({ label = "the 9 and 0 keys are cleared too", got = unbound:find("SUPER + code:19", 1, true) ~= nil, want = true })
   check({ label = "no unbind names a bare digit", got = unbound:find("SUPER %+ %d") == nil, want = true })
   check({ label = "the monitor-hopping TAB is unbound", got = unbound:find("SUPER + TAB", 1, true) ~= nil, want = true })
   check({ label = "desktop 1 is bound", got = recorder.bound["SUPER + code:10"], want = "Focus desktop 1" })
@@ -132,6 +134,7 @@ do
   check({ label = "SUPER+right too", got = recorder.bound["SUPER + RIGHT"], want = "Next desktop" })
 
   check({ label = "SUPER+SHIFT+1 flings a window there", got = recorder.bound["SUPER + SHIFT + code:10"], want = "Send window to desktop 1" })
+  check({ label = "and there is no ninth desktop to bind", got = recorder.bound["SUPER + code:18"], want = nil })
   check({ label = "SUPER+SHIFT+left flings it one along", got = recorder.bound["SUPER + SHIFT + LEFT"], want = "Send window to the previous desktop" })
   check({ label = "SUPER+SHIFT+right too", got = recorder.bound["SUPER + SHIFT + RIGHT"], want = "Send window to the next desktop" })
 
@@ -159,9 +162,9 @@ do
   check({ label = "top desktop 5 -> top desktop 6 (16)", got = recorder.dispatched[1].options.workspace, want = "16" })
 
   -- And it wraps, from the window's own desktop.
-  local wrap, wrap_recorder = fresh_peach({ active_window = { workspace = { id = 10 } } })
+  local wrap, wrap_recorder = fresh_peach({ active_window = { workspace = { id = 8 } } })
   wrap.send_active_window_to_relative_desktop({ step = 1, follow = false })
-  check({ label = "bottom desktop 10 wraps to desktop 1", got = wrap_recorder.dispatched[1].options.workspace, want = "1" })
+  check({ label = "bottom desktop 8 wraps to desktop 1", got = wrap_recorder.dispatched[1].options.workspace, want = "1" })
 end
 
 -- --------------------------------------------------------------------------
@@ -217,16 +220,16 @@ do
 end
 
 -- --------------------------------------------------------------------------
-print("\nfollow_sent_window decides whether your eyes follow")
+print("\nfocus_follows_fling decides whether your eyes follow")
 do
-  -- The default is NOT to follow: sending a window is usually clearing the desk,
-  -- not moving to the work, and following interrupts the task you stayed for.
+  -- Named after `focus follows mouse`: the pointer of attention ends up where
+  -- the thing you just acted on is.
   local peach, recorder = fresh_peach({ active_window = { workspace = { id = 5 } } })
-  peach.send_active_window_to_desktop({ desktop = 8, follow = false })
+  peach.send_active_window_to_desktop({ desktop = 7, follow = false })
   check({ label = "not following is one dispatch: the move", got = #recorder.dispatched, want = 1 })
 
   local following, follow_recorder = fresh_peach({ active_window = { workspace = { id = 5 } } })
-  following.send_active_window_to_desktop({ desktop = 8, follow = true })
+  following.send_active_window_to_desktop({ desktop = 7, follow = true })
   -- move, then both panels, then re-focus the window it just sent.
   check({ label = "following = move + 2 panels + refocus", got = #follow_recorder.dispatched, want = 4 })
   check({ label = "  ...and ends on the window", got = follow_recorder.dispatched[4].options.window ~= nil, want = true })
@@ -251,15 +254,17 @@ do
   -- Press the key for real. This is the whole point of the change: out of the
   -- box, sending a window must NOT drag your view along with it.
   recorder.actions["SUPER + SHIFT + code:12"]()
-  check({ label = "BY DEFAULT the plain send does not follow", got = #recorder.dispatched, want = 1 })
-  check({ label = "  ...it only moves the window", got = recorder.dispatched[1].kind, want = "move" })
+  -- BY DEFAULT the view goes with the window: move, both panels, refocus.
+  check({ label = "BY DEFAULT a fling takes the view along", got = #recorder.dispatched, want = 4 })
+  check({ label = "  ...starting with the move", got = recorder.dispatched[1].kind, want = "move" })
   check({ label = "  ...to bottom desktop 3", got = recorder.dispatched[1].options.workspace, want = "3" })
+  check({ label = "  ...and ending on the window", got = recorder.dispatched[4].options.window ~= nil, want = true })
 
-  -- And opting in flips it, without any mode to remember.
-  local opted, opted_recorder = fresh_peach({ active_window = { workspace = { id = 5 } }, follow_sent_window = true })
+  -- Opting out makes a fling pure tidying.
+  local opted, opted_recorder = fresh_peach({ active_window = { workspace = { id = 5 } }, focus_follows_fling = false })
   local _ = opted
   opted_recorder.actions["SUPER + SHIFT + code:12"]()
-  check({ label = "follow_sent_window = true makes the same key follow", got = #opted_recorder.dispatched, want = 4 })
+  check({ label = "focus_follows_fling = false leaves you put", got = #opted_recorder.dispatched, want = 1 })
 end
 
 -- --------------------------------------------------------------------------
@@ -283,11 +288,11 @@ do
   local peach, recorder = fresh_peach({ active_workspace = { id = 1 } })
   peach.step_desktop({ step = -1 })
   -- Lua's % is non-negative for a positive divisor, so this needs no special case.
-  check({ label = "stepping back off desktop 1 wraps to 10", got = recorder.dispatched[2].options.workspace, want = "10" })
+  check({ label = "stepping back off desktop 1 wraps to 8", got = recorder.dispatched[2].options.workspace, want = "8" })
 
-  local wrap_peach, wrap_recorder = fresh_peach({ active_workspace = { id = 10 } })
+  local wrap_peach, wrap_recorder = fresh_peach({ active_workspace = { id = 8 } })
   wrap_peach.step_desktop({ step = 1 })
-  check({ label = "stepping past desktop 10 wraps to 1", got = wrap_recorder.dispatched[2].options.workspace, want = "1" })
+  check({ label = "stepping past desktop 8 wraps to 1", got = wrap_recorder.dispatched[2].options.workspace, want = "1" })
 
   -- A scratchpad has no desktop to bring the other panels to.
   local special_peach, special_recorder = fresh_peach({ active_workspace = { id = -99 } })
