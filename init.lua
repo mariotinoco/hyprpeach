@@ -29,8 +29,11 @@ local peach = {}
 --- Omarchy's defaults. Only `monitors_bottom_to_top` has no sensible default,
 --- because nobody else knows what is on your desk.
 local DEFAULTS = {
+  --- How many desktops, and therefore how wide each monitor's band of
+  --- workspace IDs is -- they are the same number because a band holds exactly
+  --- one workspace per desktop. Ten desktops puts the bottom monitor on
+  --- workspaces 1-10 and the next one up on 11-20.
   desktop_count = 10,
-  workspace_band_stride = 10,
 
   --- WHETHER YOUR VIEW FOLLOWS A WINDOW YOU FLING.
   ---
@@ -114,7 +117,6 @@ local STOCK_WORKSPACE_CHORDS = {
 --- Populated by `setup`. Nothing here is written anywhere else.
 local state = {
   desktop_count = nil,
-  workspace_band_stride = nil,
   --- Bottom-to-top. A paired switch walks this BACKWARDS so the bottom panel
   --- switches last and therefore keeps the focus; on a desk with stacked
   --- monitors the bottom one is at eye level.
@@ -143,7 +145,7 @@ end
 --- Which band — which monitor, as a 1-based index into `state.bands` — a
 --- workspace ID belongs to.
 local function band_index_of_workspace(parameters)
-  return math.floor((parameters.workspace_id - 1) / state.workspace_band_stride) + 1
+  return math.floor((parameters.workspace_id - 1) / state.desktop_count) + 1
 end
 
 --- The workspace ID that shows `desktop` on the band at `band_index`.
@@ -159,7 +161,7 @@ local function desktop_of_workspace(parameters)
   local workspace_id = parameters.workspace_id
   if workspace_id < 1 then return nil end
   if state.bands[band_index_of_workspace({ workspace_id = workspace_id })] == nil then return nil end
-  local desktop = ((workspace_id - 1) % state.workspace_band_stride) + 1
+  local desktop = ((workspace_id - 1) % state.desktop_count) + 1
   if desktop > state.desktop_count then return nil end
   return desktop
 end
@@ -521,29 +523,13 @@ function peach.setup(options)
   end
 
   local desktop_count = chosen("desktop_count")
-  local workspace_band_stride = chosen("workspace_band_stride")
-
-  -- A stride shorter than the desktop count makes two bands overlap, and
-  -- Hyprland would accept the rules and pin each workspace to whichever rule it
-  -- read last. The symptom is a desktop quietly appearing on the wrong panel,
-  -- so this is refused rather than warned about.
-  if workspace_band_stride < desktop_count then
-    refuse({
-      reason = "workspace_band_stride ("
-        .. workspace_band_stride
-        .. ") is smaller than desktop_count ("
-        .. desktop_count
-        .. "), so the monitors' workspace bands would overlap",
-    })
-  end
 
   state.desktop_count = desktop_count
-  state.workspace_band_stride = workspace_band_stride
   state.focus_follows_fling = chosen("focus_follows_fling")
   state.notify = chosen("notify")
   state.bands = {}
   for index, monitor in ipairs(options.monitors_bottom_to_top) do
-    state.bands[index] = { monitor = monitor, workspace_band_start = (index - 1) * workspace_band_stride }
+    state.bands[index] = { monitor = monitor, workspace_band_start = (index - 1) * desktop_count }
   end
 
   -- Merged per key, not wholesale: overriding one chord should not silently

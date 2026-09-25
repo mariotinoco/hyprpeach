@@ -76,14 +76,6 @@ do
   check({ label = "setup with no monitors is refused", got = ok, want = false })
   check({ label = "and says which key it wanted", got = message:find("monitors_bottom_to_top", 1, true) ~= nil, want = true })
 
-  local overlapping = pcall(function()
-    peach.setup({ monitors_bottom_to_top = { BOTTOM, TOP }, desktop_count = 10, workspace_band_stride = 8 })
-  end)
-  -- Overlapping bands are accepted by Hyprland and pin each workspace to
-  -- whichever rule it read last, so the symptom is a desktop on the wrong
-  -- screen with nothing reporting it. Refused, not warned about.
-  check({ label = "a stride under the desktop count is refused", got = overlapping, want = false })
-
   -- A typo in a chord name would otherwise bind nothing and report nothing.
   local typo = pcall(function()
     peach.setup({ monitors_bottom_to_top = { BOTTOM }, keys = { next_dektop = "SUPER + TAB" } })
@@ -105,6 +97,24 @@ do
   check({ label = "top desktop 10 is workspace 20", got = recorder.rules[20].workspace, want = "20" })
   -- Without this an emptied workspace is destroyed and forgets its monitor.
   check({ label = "every rule is persistent", got = recorder.rules[7].persistent, want = true })
+end
+
+-- --------------------------------------------------------------------------
+print("\nthe band is as wide as the desktop count, because it holds one each")
+do
+  -- There used to be a separate stride, which could be set smaller than the
+  -- count and would then silently overlap two monitors' bands. A band holds
+  -- exactly one workspace per desktop, so the two were always the same number
+  -- and one of them could only ever be wrong.
+  package.loaded.hyprpeach = nil
+  local recorder = stub_hyprland({})
+  local peach = dofile("init.lua")
+  peach.setup({ monitors_bottom_to_top = { BOTTOM, TOP }, desktop_count = 4, notify = false })
+  check({ label = "4 desktops on 2 panels = 8 rules", got = #recorder.rules, want = 8 })
+  check({ label = "bottom band is 1-4", got = recorder.rules[4].workspace, want = "4" })
+  check({ label = "top band starts right after, at 5", got = recorder.rules[5].workspace, want = "5" })
+  check({ label = "  ...on the top monitor", got = recorder.rules[5].monitor, want = TOP })
+  check({ label = "top band ends at 8", got = recorder.rules[8].workspace, want = "8" })
 end
 
 -- --------------------------------------------------------------------------
