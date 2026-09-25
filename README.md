@@ -229,15 +229,76 @@ require("hyprpeach").setup({ monitors_bottom_to_top = { … } })
 
 Omarchy's `omarchy.workspaces` widget filters to `id > 0 && id <= 10`, so a second monitor's band is invisible to it — every bar on every screen draws the *first* monitor's workspaces. And clicking one dispatches a single focus, splitting the pair.
 
-**[omarchy-desktops](https://github.com/hyprpeach/omarchy-desktops)** is the companion bar widget that fixes both, and tells empty, occupied and current apart by shape — a dim numeral, a numeral in a ring, and a numeral inverted out of a filled disc:
+This repository ships the replacement, in `omarchy/`:
 
 ```bash
-omarchy plugin add https://github.com/hyprpeach/omarchy-desktops --enable
+omarchy plugin add https://github.com/hyprpeach/hyprpeach --enable
 omarchy plugin disable omarchy.workspaces
 ```
 
+Leaving the stock widget enabled shows **two** rows of numbers, and the stock one is drawing the wrong monitor's anyway.
+
+### The strip
+
+Three states that differ in **shape**, not only in brightness — so you can rank them from peripheral vision, across a very wide panel, without reading them:
+
+| | Looks like | Means |
+|---|---|---|
+| **Current** | bar-coloured numeral on a near-solid tile | the desktop you are on |
+| **Occupied** | bright numeral on a faint tile | has windows on it |
+| **Empty** | faint numeral, no tile | nothing there |
+
+All three are **the same ink at three alphas**, and the ink is plain white or plain black — whichever contrasts with the bar — rather than a colour out of the theme.
+
+A themed accent was tried first and does not survive contact with real themes. `Color.bar.active` is an arbitrary hue: on one theme a clean pink, on the next a muddy red on cream, and on a third so close to the bar background that the three states collapse into one. Neutral ink cannot clash, because it is defined *against the surface it sits on* — the widget measures the bar's Rec. 709 luminance and picks the side that contrasts.
+
+The marks are **rounded tiles, not circles**. A circle has to clear its own diagonal, so it wastes the corners of every cell and pushes the strip longer than it needs to be; a tile fills the cell and packs tighter.
+
+### Geometry
+
+The bar is transparent, so there is no painted bar to be centred inside — its width has no edges an eye can see. What *is* visible is the **gutter**: the bar plus the gap Hyprland leaves between it and the nearest window. The strip is inset by exactly one window gap from both sides of that gutter, which is what "centred" means here. Measuring against the bar instead left the tiles 5px from the screen edge and 15px from the window, which read as shoved against the edge.
+
+The first tile starts where a tiled window's **content** starts — the window gap, plus the border drawn inside it. A window's frame begins at the gap, but the border sits on top of that and is thin and usually a different colour, so the inner edge is the one an eye reads as "the top of the window". Aligning to the frame measures correct and looks wrong by exactly the border width. Since the bar pads its own ends further in than that, the strip reaches back out past that padding — the leading margin is often negative.
+
+Tiles are one window gap apart, the same measure as everything else here.
+
+These come from `Style.gapsOut`, the shell's own reading of Hyprland's `general:gaps_out`, re-read when the compositor changes — **it stores half the compositor's value**, so the real gap is twice it — plus `general:border_size`, which the shell does not read, so the widget reads it once at startup itself.
+
+Every term is an integer of logical pixels — `Style.gapsOut * 2`, `Style.space(8)`, `barSize` — so the sums are exact at any font base size rather than accumulating a rounding error per step.
+
 > [!NOTE]
-> Omarchy "plugins" are Quickshell **bar** plugins, a different extension point from Hyprland's Lua config. hyprpeach is a config library and is installed with `git clone`; only the bar widget is an `omarchy plugin`.
+> The tiles keep a proportional corner radius rather than `Style.cornerRadius`. That token mirrors `decoration:rounding`, which is `0` on plenty of setups — matching it would make the tiles square.
+
+Desktop 10 is drawn as **`0`**, because that is the key you press for it — and it keeps every numeral one character wide, so it sits inside a circle instead of straining against one.
+
+<br>
+
+
+### The big number
+
+When the desktop changes, a large numeral flashes in the middle of the screen and fades out. It is there to be glanced at, not read — with a desk this wide it is easy to lose track of where you are, and a number you catch out of the corner of your eye is faster than finding the bar.
+
+It appears on **every screen at once**, because on a paired desk every panel just moved — whichever monitor you happen to be looking at has the number on it. It watches the **compositor**, not a keybinding, so it fires however the desktop changed — keyboard, a click in the bar, a script. hyprpeach knows nothing about it.
+
+The numeral is translucent, with an outline in the theme's background colour kept firmer than the fill — so you see straight through it and it still reads over a light wallpaper, a dark one, or a busy one.
+
+The alpha is on the numeral rather than on the window: fading the whole item would ghost the outline along with the fill and lose exactly the contrast the outline exists to provide.
+
+> [!NOTE]
+> A paired switch is one dispatch *per panel*, so the focused workspace changes once per monitor for a single keypress. The overlay compares **desktops**, not workspace IDs, which is what keeps it to one flash per press instead of one per screen.
+
+The surface is visual only — its layer-shell input region is empty, so it never eats a click even while it is on screen.
+
+It appears with no fade at all. On something this brief a ramp reads as lag: by the time a fade and a spring had settled, most of the hold was already spent. Only the exit is animated. The surface is sized to the numeral rather than to the screen, and the glyph is cached as a texture rather than re-drawn from outlines, so there is as little as possible between the keypress and the pixels.
+
+<br>
+
+
+> [!IMPORTANT]
+> The bar widget hot-reloads on save. **The overlay does not** — it is a `keepLoaded` panel, so the shell holds its instance and a stale QML cache survives even `omarchy-shell shell rescanPlugins`. After editing it, run `omarchy restart shell`.
+
+> [!NOTE]
+> Omarchy "plugins" are Quickshell **bar** plugins, a different extension point from Hyprland's Lua config. The library half is installed with `git clone`; only the `omarchy/` half is an `omarchy plugin`. One repository, because they are one idea and they share a version.
 
 <br>
 
