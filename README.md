@@ -248,7 +248,7 @@ require("hyprpeach").setup({ monitors_bottom_to_top = { … } })
 
 Omarchy's `omarchy.workspaces` widget filters to `id > 0 && id <= 10`, so a second monitor's band is invisible to it — every bar on every screen draws the *first* monitor's workspaces. And clicking one dispatches a single focus, splitting the pair.
 
-**[omarchy-desktops](https://github.com/hyprpeach/omarchy-desktops)** is the companion bar widget that fixes both:
+**[omarchy-desktops](https://github.com/hyprpeach/omarchy-desktops)** is the companion bar widget that fixes both, and tells empty, occupied and current apart by shape — a dim numeral, a numeral in a ring, and a numeral inverted out of a filled disc:
 
 ```bash
 omarchy plugin add https://github.com/hyprpeach/omarchy-desktops --enable
