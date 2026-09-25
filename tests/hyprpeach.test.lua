@@ -122,18 +122,46 @@ do
 end
 
 -- --------------------------------------------------------------------------
-print("\nthe new surface is one family of arrows, and SUPER+arrows is left alone")
+print("\nSUPER moves you, SUPER+SHIFT moves the window")
 do
   local _, recorder = fresh_peach({})
-  check({ label = "ctrl+left steps back a desktop", got = recorder.bound["SUPER + CTRL + LEFT"], want = "Previous desktop" })
-  check({ label = "ctrl+right steps forward", got = recorder.bound["SUPER + CTRL + RIGHT"], want = "Next desktop" })
-  check({ label = "ctrl+up throws a window up a panel", got = recorder.bound["SUPER + CTRL + UP"], want = "Send window to the panel above" })
-  -- Directional window focus is a tiling WM's bread and butter; taking half of
-  -- it for desktop navigation would leave an incoherent keymap.
-  check({ label = "plain SUPER+LEFT is never touched", got = recorder.bound["SUPER + LEFT"], want = nil })
-  check({ label = "plain SUPER+RIGHT is never touched", got = recorder.bound["SUPER + RIGHT"], want = nil })
-  local unbound = table.concat(recorder.unbound, " ")
-  check({ label = "and never unbound either", got = unbound:find("SUPER + LEFT", 1, true) == nil, want = true })
+
+  -- The whole of what there is to learn, asserted.
+  check({ label = "SUPER+1 goes to a desktop", got = recorder.bound["SUPER + code:10"], want = "Focus desktop 1" })
+  check({ label = "SUPER+left goes to the one beside it", got = recorder.bound["SUPER + LEFT"], want = "Previous desktop" })
+  check({ label = "SUPER+right too", got = recorder.bound["SUPER + RIGHT"], want = "Next desktop" })
+
+  check({ label = "SUPER+SHIFT+1 flings a window there", got = recorder.bound["SUPER + SHIFT + code:10"], want = "Send window to desktop 1" })
+  check({ label = "SUPER+SHIFT+left flings it one along", got = recorder.bound["SUPER + SHIFT + LEFT"], want = "Send window to the previous desktop" })
+  check({ label = "SUPER+SHIFT+right too", got = recorder.bound["SUPER + SHIFT + RIGHT"], want = "Send window to the next desktop" })
+
+  -- Up and down mean PANELS, because the panels are stacked.
+  check({ label = "SUPER+SHIFT+up flings it a panel up", got = recorder.bound["SUPER + SHIFT + UP"], want = "Send window to the panel above" })
+  check({ label = "SUPER+SHIFT+down, a panel down", got = recorder.bound["SUPER + SHIFT + DOWN"], want = "Send window to the panel below" })
+
+  -- Directional window focus survives on the axis the panels are stacked on.
+  check({ label = "SUPER+up is left to the compositor", got = recorder.bound["SUPER + UP"], want = nil })
+  check({ label = "SUPER+down as well", got = recorder.bound["SUPER + DOWN"], want = nil })
+  check({
+    label = "  ...and neither is unbound",
+    got = table.concat(recorder.unbound, " "):find("SUPER + UP", 1, true) == nil,
+    want = true,
+  })
+end
+
+-- --------------------------------------------------------------------------
+print("\na window flung sideways lands on the next desktop, same panel")
+do
+  -- Top panel, desktop 5 (workspace 15). One step along is desktop 6, and the
+  -- window must stay on the top panel: workspace 16, not 6.
+  local peach, recorder = fresh_peach({ active_window = { workspace = { id = 15 } } })
+  peach.send_active_window_to_relative_desktop({ step = 1, follow = false })
+  check({ label = "top desktop 5 -> top desktop 6 (16)", got = recorder.dispatched[1].options.workspace, want = "16" })
+
+  -- And it wraps, from the window's own desktop.
+  local wrap, wrap_recorder = fresh_peach({ active_window = { workspace = { id = 10 } } })
+  wrap.send_active_window_to_relative_desktop({ step = 1, follow = false })
+  check({ label = "bottom desktop 10 wraps to desktop 1", got = wrap_recorder.dispatched[1].options.workspace, want = "1" })
 end
 
 -- --------------------------------------------------------------------------
@@ -148,11 +176,11 @@ do
   -- conflicting default is removed whether or not hyprpeach takes the chord.
   local peach = package.loaded.hyprpeach
   local _ = peach
-  local trimmed, trimmed_recorder = fresh_peach({ keys = { next_desktop = false } })
+  local trimmed, trimmed_recorder = fresh_peach({ keys = { previous_desktop_arrow = false } })
   local __ = trimmed
-  check({ label = "a false chord binds nothing", got = trimmed_recorder.bound["SUPER + TAB"], want = nil })
+  check({ label = "a false chord binds nothing", got = trimmed_recorder.bound["SUPER + LEFT"], want = nil })
   check({
-    label = "  ...and the stock SUPER+TAB is still unbound",
+    label = "  ...and stock SUPER+TAB is cleared regardless",
     got = table.concat(trimmed_recorder.unbound, " "):find("SUPER + TAB", 1, true) ~= nil,
     want = true,
   })
@@ -210,8 +238,15 @@ do
   -- Default off: the plain send does not follow, and the ALT variant does.
   local _, recorder = fresh_peach({ active_window = { workspace = { id = 5 } } })
   check({ label = "plain send is bound", got = recorder.bound["SUPER + SHIFT + code:12"], want = "Send window to desktop 3" })
-  check({ label = "the follow escape hatch is bound", got = recorder.bound["SUPER + SHIFT + ALT + code:12"], want = "Send window to desktop 3 and follow it" })
-  check({ label = "nothing binds a yeetmode toggle any more", got = recorder.bound["SUPER + CTRL + Y"], want = nil })
+  -- Off by default now: the rule covers the day without it.
+  check({ label = "the follow escape hatch is off by default", got = recorder.bound["SUPER + SHIFT + ALT + code:12"], want = nil })
+  -- ...but the stock binding on that chord is still cleared, or it would go on
+  -- moving windows to flat workspaces behind your back.
+  check({
+    label = "  ...and stock SUPER+SHIFT+ALT+3 is cleared anyway",
+    got = table.concat(recorder.unbound, " "):find("SUPER + SHIFT + ALT + code:12", 1, true) ~= nil,
+    want = true,
+  })
 
   -- Press the key for real. This is the whole point of the change: out of the
   -- box, sending a window must NOT drag your view along with it.

@@ -45,49 +45,69 @@ local DEFAULTS = {
   notify = true,
   unbind_conflicting_defaults = true,
 
-  --- WHAT hyprpeach BINDS, AND WHY IT IS NOT LONGER.
+  --- ONE RULE: SUPER MOVES YOU, SUPER+SHIFT MOVES THE WINDOW.
   ---
-  --- Two kinds of chord appear here, and only one of them is new surface.
+  --- It holds for both halves of the keyboard, which is the whole of what
+  --- there is to learn:
   ---
-  --- REPLACEMENTS. The number row, the TAB pair and the scroll wheel are bound
-  --- by stock Hyprland and Omarchy already, to single-dispatch versions that
-  --- move one panel and leave the other behind. hyprpeach cannot leave them
-  --- alone -- a binding it ignores is a binding that splits your desk -- so it
-  --- takes the same chords and makes them mean the same thing on every panel.
-  --- Nothing new to learn.
+  ---   SUPER + 1..0          go to that desktop
+  ---   SUPER + left/right    go to the desktop beside it
+  ---   SUPER + SHIFT + 1..0        fling the window to that desktop
+  ---   SUPER + SHIFT + left/right  fling it to the desktop beside this one
+  ---   SUPER + SHIFT + up/down     fling it to the panel above or below
   ---
-  --- NEW. One family: SUPER + CTRL + arrows. Left and right move between
-  --- desktops, up and down throw a window at the panel above or below. It
-  --- displaces Omarchy's grouped-window focus, which is far less used than a
-  --- desk you turn all day. SUPER + arrows is deliberately untouched: that is
-  --- directional window focus, and a tiling WM cannot spare it.
+  --- Up and down mean panels because panels are stacked; left and right mean
+  --- desktops because desktops are a strip. The gesture is the same in both
+  --- directions, so there is nothing to remember beyond the rule.
   ---
-  --- Set any chord to `false` to leave it unbound. The conflicting stock
-  --- binding is still removed, and the matching `peach.*` function is still
-  --- callable, so a key you would rather spend elsewhere costs you nothing but
-  --- the shortcut.
+  --- THIS DISPLACES STOCK BINDINGS, DELIBERATELY. SUPER + left/right is
+  --- directional window focus in stock Omarchy, and SUPER + SHIFT + arrows is
+  --- window swapping. They are given up on purpose: on a two-panel desk the
+  --- desktop strip is travelled far more often than a window is nudged one
+  --- place left. SUPER + up/down is left alone, so directional focus survives
+  --- on the axis where the panels are stacked.
+  ---
+  --- Everything else is `false` -- bound to nothing, and the stock chord
+  --- cleared so it cannot split the desk behind your back. Name a chord to
+  --- bring any of them back.
   keys = {
-    -- Replacements: the same chords as stock, made to mean every panel.
+    -- Numbers: absolute.
     focus_desktop_modifier          = "SUPER",
     send_window_modifier            = "SUPER + SHIFT",
-    send_window_and_follow_modifier = "SUPER + SHIFT + ALT",
-    next_desktop                    = "SUPER + TAB",
-    previous_desktop                = "SUPER + SHIFT + TAB",
-    former_desktop                  = "SUPER + CTRL + TAB",
-    next_desktop_scroll             = "SUPER + mouse_down",
-    previous_desktop_scroll         = "SUPER + mouse_up",
 
-    -- New: the whole of hyprpeach's added surface, in one family.
-    previous_desktop_arrow          = "SUPER + CTRL + LEFT",
-    next_desktop_arrow              = "SUPER + CTRL + RIGHT",
-    send_window_to_panel_above      = "SUPER + CTRL + UP",
-    send_window_to_panel_below      = "SUPER + CTRL + DOWN",
+    -- Arrows: relative.
+    previous_desktop_arrow          = "SUPER + LEFT",
+    next_desktop_arrow              = "SUPER + RIGHT",
+    send_window_to_previous_desktop = "SUPER + SHIFT + LEFT",
+    send_window_to_next_desktop     = "SUPER + SHIFT + RIGHT",
+    send_window_to_panel_above      = "SUPER + SHIFT + UP",
+    send_window_to_panel_below      = "SUPER + SHIFT + DOWN",
 
-    -- Real, but not worth a chord by default. `peach.swap_panels()` and
-    -- `peach.gather_rogue_windows()` work either way.
+    -- Off. Real capabilities, still callable as `peach.*`; they simply do not
+    -- earn a key when the rule above already covers the day.
+    send_window_and_follow_modifier = false,
+    next_desktop                    = false,
+    previous_desktop                = false,
+    former_desktop                  = false,
+    next_desktop_scroll             = false,
+    previous_desktop_scroll         = false,
     swap_panels                     = false,
     gather_rogue_windows            = false,
   },
+}
+
+--- The chords stock Hyprland and Omarchy bind to single-dispatch workspace
+--- actions.
+---
+--- Cleared on setup whatever `keys` says, and this is the part that cannot be
+--- derived from `keys`: a chord hyprpeach declines to bind is not a chord that
+--- falls silent. It is the stock one, still live, still moving a single panel.
+--- Turning a hyprpeach binding off has to mean the key does nothing -- not
+--- that it quietly goes back to splitting the desk.
+local STOCK_NUMBER_ROW_MODIFIERS = { "SUPER", "SUPER + SHIFT", "SUPER + SHIFT + ALT" }
+local STOCK_WORKSPACE_CHORDS = {
+  "SUPER + TAB", "SUPER + SHIFT + TAB", "SUPER + CTRL + TAB",
+  "SUPER + mouse_down", "SUPER + mouse_up",
 }
 
 --- Populated by `setup`. Nothing here is written anywhere else.
@@ -236,6 +256,21 @@ function peach.send_active_window_to_desktop(parameters)
   end
 end
 
+--- Fling the focused window to the desktop `step` places along, wrapping.
+---
+--- Stepped from the WINDOW's own desktop rather than from the active one, so
+--- it stays correct for a window on the panel you are not looking at.
+function peach.send_active_window_to_relative_desktop(parameters)
+  local window = hl.get_active_window()
+  if window == nil or window.workspace == nil then return end
+  local desktop = desktop_of_workspace({ workspace_id = window.workspace.id })
+  if desktop == nil then return end
+  peach.send_active_window_to_desktop({
+    desktop = ((desktop - 1 + parameters.step) % state.desktop_count) + 1,
+    follow = parameters.follow,
+  })
+end
+
 --- Throw the focused window at the panel `step` positions away (+1 is the next
 --- band up), keeping the desktop it is already on.
 ---
@@ -355,45 +390,31 @@ end
 --- here and by Hyprland's and Omarchy's defaults, because a keycode survives a
 --- keyboard-layout change. An unbind naming `SUPER + 1` matches nothing, leaves
 --- the default in place, and then BOTH bindings fire on one press.
---- The chord hyprpeach must clear for `name`, whether or not it will bind it.
----
---- `false` means "free this key": bind nothing, but still remove the stock
---- binding, so the chord is genuinely available rather than quietly left doing
---- the single-dispatch thing that splits the desk. That only works by falling
---- back to the DEFAULT chord here, because `false` does not say where the stock
---- binding lives -- the default does.
-local function chord_to_clear(parameters)
-  local configured = parameters.keys[parameters.name]
-  if configured ~= nil and configured ~= false then return configured end
-  return DEFAULTS.keys[parameters.name]
-end
-
 local function unbind_conflicting_defaults(parameters)
-  local keys = parameters.keys
   -- The number row is bound BY KEYCODE (`code:10` is `1`, `code:19` is `0`)
   -- both here and by the stock configs, because a keycode survives a keyboard
   -- layout change. An unbind naming `SUPER + 1` matches nothing, leaves the
   -- default in place, and then BOTH bindings fire on one press.
   for desktop = 1, state.desktop_count do
     local keycode = "code:" .. tostring(desktop + 9)
-    for _, name in ipairs({ "focus_desktop_modifier", "send_window_modifier", "send_window_and_follow_modifier" }) do
-      local modifier = chord_to_clear({ keys = keys, name = name })
-      if modifier then hl.unbind(modifier .. " + " .. keycode) end
+    for _, modifier in ipairs(STOCK_NUMBER_ROW_MODIFIERS) do
+      hl.unbind(modifier .. " + " .. keycode)
     end
   end
   -- Every one of these is a single dispatch in the stock config, so every one
   -- of them splits the panels apart. `e+1` is the clearest: it walks to the
   -- next workspace that EXISTS, which on a two-panel desk is usually the other
   -- monitor, making the "next workspace" key a monitor hop in disguise.
-  for _, name in ipairs({
-    "next_desktop", "previous_desktop", "former_desktop",
-    "next_desktop_scroll", "previous_desktop_scroll",
-    "previous_desktop_arrow", "next_desktop_arrow",
-    "send_window_to_panel_above", "send_window_to_panel_below",
-    "swap_panels", "gather_rogue_windows",
-  }) do
-    local chord = chord_to_clear({ keys = keys, name = name })
-    if chord then hl.unbind(chord) end
+  for _, chord in ipairs(STOCK_WORKSPACE_CHORDS) do
+    hl.unbind(chord)
+  end
+  -- And whatever this config is about to take, so a hyprpeach binding replaces
+  -- the stock one rather than stacking on top of it -- Hyprland runs every
+  -- binding on a chord, in order, so two live bindings both fire. The three
+  -- modifier entries are prefixes rather than chords and are handled by the
+  -- number-row loop above.
+  for name, chord in pairs(parameters.keys) do
+    if chord and not name:find("_modifier$") then hl.unbind(chord) end
   end
 end
 
@@ -426,9 +447,8 @@ local function create_bindings(parameters)
       peach.send_active_window_to_desktop({ desktop = desktop, follow = state.follow_sent_window })
     end, "Send window to desktop " .. desktop)
 
-    -- The escape hatch, whichever way `follow_sent_window` is set: this one
-    -- always takes you along. With the default it is the interesting half of
-    -- the pair -- "I am moving to that work", said once, without a mode.
+    -- Off by default. The escape hatch for whichever way `follow_sent_window`
+    -- is set: this one always takes you along.
     bind(on_number_row(keys.send_window_and_follow_modifier, keycode), function()
       peach.send_active_window_to_desktop({ desktop = desktop, follow = true })
     end, "Send window to desktop " .. desktop .. " and follow it")
@@ -438,14 +458,25 @@ local function create_bindings(parameters)
     return function() peach.step_desktop({ step = amount }) end
   end
 
+  local function fling(amount)
+    return function()
+      peach.send_active_window_to_relative_desktop({ step = amount, follow = state.follow_sent_window })
+    end
+  end
+
+  -- SUPER moves you.
+  bind(keys.previous_desktop_arrow, step(-1), "Previous desktop")
+  bind(keys.next_desktop_arrow, step(1), "Next desktop")
   bind(keys.next_desktop, step(1), "Next desktop")
   bind(keys.previous_desktop, step(-1), "Previous desktop")
   bind(keys.next_desktop_scroll, step(1), "Next desktop")
   bind(keys.previous_desktop_scroll, step(-1), "Previous desktop")
-  bind(keys.next_desktop_arrow, step(1), "Next desktop")
-  bind(keys.previous_desktop_arrow, step(-1), "Previous desktop")
   bind(keys.former_desktop, function() peach.focus_former_desktop() end, "Former desktop")
 
+  -- SUPER + SHIFT moves the window. Left and right along the desktop strip,
+  -- up and down between the stacked panels.
+  bind(keys.send_window_to_previous_desktop, fling(-1), "Send window to the previous desktop")
+  bind(keys.send_window_to_next_desktop, fling(1), "Send window to the next desktop")
   bind(keys.send_window_to_panel_above, function()
     peach.send_active_window_to_panel({ step = 1, follow = state.follow_sent_window })
   end, "Send window to the panel above")

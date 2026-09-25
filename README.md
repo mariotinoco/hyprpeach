@@ -113,23 +113,25 @@ require("hyprpeach").setup({
   -- Merged key by key, so overriding one chord keeps the rest. An unknown
   -- name is refused rather than ignored, and `false` frees a key entirely.
   keys = {
-    -- Replacements: the same chords stock already uses.
+    -- Numbers: absolute.
     focus_desktop_modifier          = "SUPER",
     send_window_modifier            = "SUPER + SHIFT",
-    send_window_and_follow_modifier = "SUPER + SHIFT + ALT",
-    next_desktop                    = "SUPER + TAB",
-    previous_desktop                = "SUPER + SHIFT + TAB",
-    former_desktop                  = "SUPER + CTRL + TAB",
-    next_desktop_scroll             = "SUPER + mouse_down",
-    previous_desktop_scroll         = "SUPER + mouse_up",
 
-    -- New: the whole of hyprpeach's added surface.
-    previous_desktop_arrow          = "SUPER + CTRL + LEFT",
-    next_desktop_arrow              = "SUPER + CTRL + RIGHT",
-    send_window_to_panel_above      = "SUPER + CTRL + UP",
-    send_window_to_panel_below      = "SUPER + CTRL + DOWN",
+    -- Arrows: relative.
+    previous_desktop_arrow          = "SUPER + LEFT",
+    next_desktop_arrow              = "SUPER + RIGHT",
+    send_window_to_previous_desktop = "SUPER + SHIFT + LEFT",
+    send_window_to_next_desktop     = "SUPER + SHIFT + RIGHT",
+    send_window_to_panel_above      = "SUPER + SHIFT + UP",
+    send_window_to_panel_below      = "SUPER + SHIFT + DOWN",
 
-    -- Off by default: worth having, not worth a key.
+    -- Off: still callable as `peach.*`, just not worth a key.
+    send_window_and_follow_modifier = false,
+    next_desktop                    = false,
+    previous_desktop                = false,
+    former_desktop                  = false,
+    next_desktop_scroll             = false,
+    previous_desktop_scroll         = false,
     swap_panels                     = false,
     gather_rogue_windows            = false,
   },
@@ -157,39 +159,33 @@ Set `follow_sent_window = true` and the two swap over. Both keys exist either wa
 
 ## Bindings
 
-**hyprpeach adds four chords.** Everything else on this list is a chord your compositor already binds, taken over and made to mean the same thing on every panel — because a workspace binding hyprpeach *ignores* is a binding that splits your desk.
+**One rule: `SUPER` moves you, `SUPER + SHIFT` moves the window.** It holds for both halves of the keyboard, and that is the whole of what there is to learn.
 
-### New — one family
+| | Numbers — absolute | Arrows — relative |
+|---|---|---|
+| **`SUPER`** — move me | `1…0` go to that desktop | `←` `→` go to the desktop beside it |
+| **`SUPER + SHIFT`** — move the window | `1…0` fling it to that desktop | `←` `→` fling it one along · `↑` `↓` fling it to the panel above / below |
 
-| Key | Does |
-|---|---|
-| `SUPER + CTRL + ←` / `→` | Previous / next desktop |
-| `SUPER + CTRL + ↑` / `↓` | Throw the window at the panel above / below, keeping its desktop |
+Left and right mean **desktops** because desktops are a strip. Up and down mean **panels** because panels are stacked. Same gesture, same meaning, nothing else to remember.
 
-`SUPER + arrows` is deliberately untouched — that is directional window focus, and a tiling WM cannot spare it. The family displaces grouped-window focus instead, which is far less used than a desk you turn all day.
+### What this displaces
 
-### Replacements — same keys, every panel
+These are stock Omarchy bindings, given up on purpose — on a two-panel desk the desktop strip is travelled far more often than a window is nudged one place left:
 
-| Key | Does |
-|---|---|
-| `SUPER + 1…0` | Focus desktop N — **every panel** |
-| `SUPER + SHIFT + 1…0` | Send window to desktop N, keeping its panel — **without following** |
-| `SUPER + SHIFT + ALT + 1…0` | Send window to desktop N **and follow it** |
-| `SUPER + TAB` / `SUPER + SHIFT + TAB` | Next / previous desktop, wrapping |
-| `SUPER + CTRL + TAB` | The desktop you were on before this one |
-| `SUPER + scroll` | Next / previous desktop |
+| Chord | Was | Now |
+|---|---|---|
+| `SUPER + ←` `→` | Focus left / right window | Previous / next desktop |
+| `SUPER + SHIFT + ←` `→` | Swap window left / right | Fling window one desktop along |
+| `SUPER + SHIFT + ↑` `↓` | Swap window up / down | Fling window to the panel above / below |
 
-### Not bound
+**`SUPER + ↑` `↓` is left alone**, so directional window focus survives on the axis where the panels are stacked.
 
-`peach.swap_panels()` and `peach.gather_rogue_windows()` are real and useful, and neither is worth a permanent chord. Give them one in `keys` if you disagree.
+### Off by default
 
-### Freeing a key
+`SUPER + TAB`, `SUPER + SHIFT + TAB`, `SUPER + CTRL + TAB`, `SUPER + scroll` and `SUPER + SHIFT + ALT + 1…0` are all bound to nothing — the rule above already covers the day. Give any of them a chord in `keys` to bring it back.
 
-Set any chord to `false`. hyprpeach binds nothing there **and still removes the stock binding**, so the key is genuinely free rather than quietly left doing the single-dispatch thing that splits your panels:
-
-```lua
-keys = { next_desktop = false, previous_desktop = false }  -- SUPER+TAB is yours
-```
+> [!IMPORTANT]
+> Their **stock** bindings are still cleared. A chord hyprpeach declines to bind is not a chord that falls silent — it is the stock one, still live, still moving a single panel. Turning a hyprpeach binding off means the key does nothing, not that it quietly goes back to splitting your desk.
 
 <br>
 
@@ -209,6 +205,7 @@ local peach = require("hyprpeach")
 | `peach.focus_former_desktop()` | Back to the previous desktop |
 | `peach.focus_window_with_its_desktop({ window })` | **For status bars.** Focus a window *and* bring every panel to the desktop it lives on |
 | `peach.send_active_window_to_desktop({ desktop, follow })` | Move a window between desktops, keeping its panel |
+| `peach.send_active_window_to_relative_desktop({ step, follow })` | Fling it ±N desktops along, wrapping, from the window's own desktop |
 | `peach.send_active_window_to_panel({ step, follow })` | Move a window between panels, keeping its desktop |
 | `peach.swap_panels()` | Swap what the two panels show |
 | `peach.gather_rogue_windows()` | Rescue windows stranded outside every band |
