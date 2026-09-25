@@ -61,6 +61,11 @@ git clone https://github.com/mariotinoco/hyprpeach ~/.config/hypr/hyprpeach
 Then in `~/.config/hypr/hyprland.lua`, **after** your defaults are loaded:
 
 ```lua
+-- Hyprland's Lua path looks for `name.lua`, not `name/init.lua`, so a cloned
+-- directory needs this one line before it can be required. On Omarchy the
+-- default path is `~/.config/?.lua`, which would miss this entirely.
+package.path = os.getenv("HOME") .. "/.config/hypr/?/init.lua;" .. package.path
+
 require("hyprpeach").setup({ … })
 ```
 
