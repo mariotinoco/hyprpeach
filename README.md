@@ -10,7 +10,7 @@
 
 [![Hyprland](https://img.shields.io/badge/Hyprland-%E2%89%A5%200.55-46D9FF?style=flat-square&logo=hyprland&logoColor=white)](https://hypr.land)
 [![Lua](https://img.shields.io/badge/pure-Lua-2C2D72?style=flat-square&logo=lua&logoColor=white)](https://www.lua.org/)
-[![No plugin](https://img.shields.io/badge/hyprpm-not%20required-FF8A5B?style=flat-square)](#why-not-a-plugin)
+[![No plugin](https://img.shields.io/badge/hyprpm-not%20required-FF8A5B?style=flat-square)](#nothing-to-compile)
 [![Dependencies](https://img.shields.io/badge/dependencies-none-2ea043?style=flat-square)](#install)
 [![License](https://img.shields.io/badge/license-MIT-black?style=flat-square)](LICENSE)
 
@@ -36,7 +36,7 @@ So stop trying. **A desktop is a _set_ of workspaces**, one pinned to each monit
 <img src="docs/keymap.svg" alt="One rule: SUPER moves your view, SUPER plus SHIFT moves the window. Numbers are absolute and arrows are relative; left and right mean desktops, up and down mean panels." width="100%">
 </div>
 
-Nothing else to learn. `SUPER + ↑ ↓` is left alone, so directional window focus survives on the axis the panels are stacked on. Your view follows a window you fling — set [`focus_follows_fling`](#configure) to `false` if you would rather it didn't.
+Nothing else to learn. `SUPER + ↑ ↓` is left alone, so directional window focus survives on the axis the panels are stacked on. Your view follows a window you fling — set [`focus_follows_fling`](#3--configure) to `false` if you would rather it didn't.
 
 <br>
 
@@ -69,25 +69,41 @@ require("hyprpeach").setup({
 
 ## Install
 
-No `hyprpm`, no compiler, no daemon, no dependencies. It is Lua that Hyprland already knows how to run.
+Works on **any Hyprland ≥ 0.55** — plain Arch, Omarchy, NixOS, whatever runs the compositor. No compiler, no `hyprpm`, no daemon, no dependencies: it is Lua that Hyprland already knows how to run.
 
 ```bash
 git clone https://github.com/hyprpeach/hyprpeach ~/.config/hypr/hyprpeach
 ```
 
-Then in `~/.config/hypr/hyprland.lua`, **after** your defaults are loaded:
+Then in your Hyprland Lua config, **after** whatever binds your number row:
 
 ```lua
 -- Hyprland's Lua path looks for `name.lua`, not `name/init.lua`, so a cloned
--- directory needs this one line before it can be required. On Omarchy the
--- default path is `~/.config/?.lua`, which would miss this entirely.
+-- directory needs this line before it can be required.
 package.path = os.getenv("HOME") .. "/.config/hypr/?/init.lua;" .. package.path
 
 require("hyprpeach").setup({ monitors_bottom_to_top = { … } })
 ```
 
 > [!IMPORTANT]
-> It must come **after** whatever binds your number row — Omarchy's `require("default.hypr.omarchy")`, or your own bindings. `setup` clears the stock single-dispatch bindings before installing its own, and an unbind cannot remove a binding that does not exist yet.
+> Order matters. `setup` clears the stock single-dispatch bindings before installing its own, and an unbind cannot remove a binding that does not exist yet. On Omarchy that means after `require("default.hypr.omarchy")`.
+
+### On Omarchy, one more line
+
+Omarchy users also get [the bar strip](#the-bar-strip), which draws the desktops and clicks through to the paired switch:
+
+```bash
+omarchy plugin add https://github.com/hyprpeach/hyprpeach --enable
+omarchy plugin disable omarchy.workspaces
+```
+
+It is the same repository — Omarchy's plugin manager keeps its own copy, so it updates with `omarchy plugin update`. Everything above still applies; the strip is an extra, not a requirement.
+
+<br>
+
+---
+
+<br>
 
 <br>
 
@@ -212,31 +228,13 @@ panel 1 → desktop 5, panel 2 → desktop 5  [paired]
 
 <br>
 
-## On Omarchy
+## The bar strip
 
-[Omarchy](https://omarchy.org) ships Hyprland with its own Lua defaults, and hyprpeach is built to sit on top of them rather than beside them. The default chords match what Omarchy already binds, so the replacements land on the keys your hands already know, and the additions (`SUPER + CTRL + …`) were picked by checking `/usr/share/omarchy/default/hypr/bindings/` for what was free.
+*Omarchy only. Everything above works without it.*
 
-```lua
--- ~/.config/hypr/hyprland.lua, AFTER require("default.hypr.omarchy")
-package.path = os.getenv("HOME") .. "/.config/hypr/?/init.lua;" .. package.path
-require("hyprpeach").setup({ monitors_bottom_to_top = { … } })
-```
+Omarchy's own `omarchy.workspaces` widget cannot draw a hyprpeach desk. It filters to `id > 0 && id <= 10`, so a second monitor's band is invisible to it — every bar on every screen draws the *first* monitor's workspaces. And clicking one dispatches a single focus, splitting the pair the moment you touch the mouse.
 
-> [!WARNING]
-> **Order matters.** `setup` unbinds Omarchy's single-dispatch `SUPER+N` before installing its own, and an unbind cannot remove a binding that does not exist yet. Omarchy's defaults must be loaded first.
-
-### The bar
-
-Omarchy's `omarchy.workspaces` widget filters to `id > 0 && id <= 10`, so a second monitor's band is invisible to it — every bar on every screen draws the *first* monitor's workspaces. And clicking one dispatches a single focus, splitting the pair.
-
-This repository ships the replacement, in `omarchy/`:
-
-```bash
-omarchy plugin add https://github.com/hyprpeach/hyprpeach --enable
-omarchy plugin disable omarchy.workspaces
-```
-
-Leaving the stock widget enabled shows **two** rows of numbers, and the stock one is drawing the wrong monitor's anyway.
+The replacement lives in `omarchy/` and is installed with [the one extra line](#on-omarchy-one-more-line) above.
 
 ### The strip
 
@@ -254,7 +252,10 @@ A themed accent was tried first and does not survive contact with real themes. `
 
 The marks are **rounded tiles, not circles**. A circle has to clear its own diagonal, so it wastes the corners of every cell and pushes the strip longer than it needs to be; a tile fills the cell and packs tighter.
 
-### Geometry
+<details>
+<summary><b>How the strip is positioned</b></summary>
+
+<br>
 
 The bar is transparent, so there is no painted bar to be centred inside — its width has no edges an eye can see. What *is* visible is the **gutter**: the bar plus the gap Hyprland leaves between it and the nearest window. The strip is inset by exactly one window gap from both sides of that gutter, which is what "centred" means here. Measuring against the bar instead left the tiles 5px from the screen edge and 15px from the window, which read as shoved against the edge.
 
@@ -273,8 +274,12 @@ Desktop 10 is drawn as **`0`**, because that is the key you press for it — and
 
 <br>
 
+</details>
 
-### The big number
+<details>
+<summary><b>How the overlay works</b></summary>
+
+<br>
 
 When the desktop changes, a large numeral flashes in the middle of the screen and fades out. It is there to be glanced at, not read — with a desk this wide it is easy to lose track of where you are, and a number you catch out of the corner of your eye is faster than finding the bar.
 
@@ -302,11 +307,14 @@ It appears with no fade at all. On something this brief a ramp reads as lag: by 
 
 <br>
 
-## Why not a plugin
+</details>
 
-Because it does not need to be. Hyprland 0.55 made Lua a first-class config language, and everything here — workspace rules, keybindings, dispatchers, notifications, live window and monitor queries — is reachable from it.
+## Nothing to compile
 
-A `hyprpm` plugin is native code linked against Hyprland's internals, which means it breaks on **every** Hyprland release until someone rebuilds it. This is a file you `git clone` once. hyprsplit and split-monitor-workspaces both reached the same conclusion and moved to Lua; this library started there.
+Hyprland 0.55 made Lua a first-class config language, and everything the library needs — workspace rules, keybindings, dispatchers, live window and monitor queries — is reachable from it. So there is no `hyprpm` plugin here: native code linked against a compositor's internals breaks on **every** release until someone rebuilds it, and this is a file you `git clone` once. hyprsplit and split-monitor-workspaces both reached the same conclusion and moved to Lua; this started there.
+
+> [!NOTE]
+> The optional bar strip *is* an "Omarchy plugin", which is a different thing entirely — a [Quickshell](https://quickshell.org) QML widget for Omarchy's status bar, not compiled code inside the compositor. It is QML that hot-reloads, and nothing about it changes the paragraph above. Skip it and hyprpeach works exactly the same.
 
 <br>
 
